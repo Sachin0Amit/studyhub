@@ -1,0 +1,20 @@
+# Databases & generated data
+library.sqlite
+ai_notes.sqlite
+ai_notes/
+
+# Secrets / local config
+ai_config.json
+
+# Runtime caches & downloads
+cache/
+downloads/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Logs & OS
+*.log
+.DS_Store

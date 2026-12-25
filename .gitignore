@@ -6,8 +6,12 @@ ai_notes/
 # Secrets / local config
 ai_config.json
 
-# Runtime caches & downloads
-cache/
+# Large source DB (>100MB GitHub limit; pw_lectures.tsv.gz is used instead)
+sources/build.sqlite*
+
+# Runtime caches & downloads (keep cache/apna/ lecture links)
+cache/*
+!cache/apna/
 downloads/
 
 # Python
@@ -18,3 +22,4 @@ __pycache__/
 # Logs & OS
 *.log
 .DS_Store
+.zcode-site/

@@ -29,8 +29,8 @@ import time
 import urllib.error
 import urllib.request
 
-HOME = os.path.expanduser("~")
-CACHE = os.path.join(HOME, ".cache/apna")
+BASE = os.path.dirname(os.path.abspath(__file__))
+CACHE = os.path.join(BASE, "cache", "apna")
 BATCH_DIR = os.path.join(CACHE, "batch")
 CATALOG_URL = "https://apnacollege.pages.dev/data/batches.json"
 BATCH_URL = "https://apnacollege.pages.dev/data/batch/%s.json"

@@ -16,6 +16,17 @@ import requests
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE, "ai_config.json")
+# v2.2 cloud support: keep all writes in a writable data dir when deployed
+_SD = os.environ.get("STUDYHUB_DATA_DIR")
+if _SD:
+    try:
+        os.makedirs(_SD, exist_ok=True)
+        _cfg_dst = os.path.join(_SD, "ai_config.json")
+        if not os.path.isfile(_cfg_dst) and os.path.isfile(CONFIG_PATH):
+            shutil.copy2(CONFIG_PATH, _cfg_dst)
+        CONFIG_PATH = _cfg_dst
+    except Exception:
+        pass
 _CFG_LOCK = threading.RLock()
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07")
 
@@ -28,6 +39,9 @@ def default_providers():
         {"id": "codex", "type": "codex", "label": "ChatGPT · Codex CLI", "enabled": True, "model": "",
          "api_key": "", "base_url": "", "timeout": 300,
          "hint": "Uses the ChatGPT account you log into with Codex (device login below)."},
+        {"id": "zai-cli", "type": "zaicli", "label": "Z.AI CLI (GLM)", "enabled": bool(_find_bin("z-ai")), "model": "",
+         "api_key": "", "base_url": "", "timeout": 300,
+         "hint": "Runs through the installed z-ai command-line tool — GLM chat + vision, no API key needed. Reads images, so it can study lecture frames."},
         {"id": "oc-deepseek", "type": "opencode", "label": "DeepSeek V4.1 · OpenCode", "enabled": oc,
          "model": "opencode/deepseek-v4.1-flash-free", "api_key": "", "base_url": "", "timeout": 300,
          "hint": "Runs through the OpenCode CLI and its built-in free model — no API key needed."},
@@ -71,6 +85,7 @@ def default_providers():
 
 DEFAULT_SETTINGS = {
     "auto_generate": True,
+    "evidence_mode": "stream",
     "include_frames": True,
     "include_images": True,
     "ai_images": True,
@@ -279,6 +294,7 @@ def _key_of(p): return (p.get("api_key") or "").strip()
 def provider_connected(p):
     t = p.get("type")
     if t == "codex": return bool(codex_status().get("logged_in"))
+    if t == "zaicli": return bool(_find_bin("z-ai"))
     if t == "opencode":
         return bool(_find_bin("opencode")) and bool((p.get("model") or "").strip())
     if t in ("openai", "anthropic", "gemini"):
@@ -323,6 +339,7 @@ def update_config_payload(b):
             if k in DEFAULT_SETTINGS:
                 if k in ("auto_generate", "include_frames", "include_images", "ai_images"): v = bool(v)
                 elif k in ("max_frames", "max_images", "max_snapshots"): v = max(0, min(48, int(v or 0)))
+                elif k == "evidence_mode": v = "download" if str(v).lower() == "download" else "stream"
                 cfg["settings"][k] = v
     if isinstance(b.get("panel"), dict):
         ids = {p["id"] for p in cfg["providers"]}
@@ -491,6 +508,38 @@ def _call_opencode(p, prompt, images, workdir, timeout, cancel):
     if not text:
         raise RuntimeError(" | ".join(errors)[-400:] or _strip(out)[-400:] or "OpenCode CLI returned an empty response")
     return text
+
+def _call_zaicli(p, prompt, images, workdir, timeout, cancel):
+    """Z.AI CLI (z-ai): `z-ai chat` / `z-ai vision` with a JSON output file.
+    No API key — the CLI carries its own credentials."""
+    exe = _find_bin("z-ai")
+    if not exe:
+        raise RuntimeError("The z-ai CLI is not installed (or not on PATH)")
+    wd = workdir or "/tmp"
+    os.makedirs(wd, exist_ok=True)
+    out_json = os.path.join(wd, f"zai_{uuid.uuid4().hex[:8]}.json")
+    cmd = [exe, "vision" if images else "chat", "-p", prompt, "-o", out_json]
+    for im in images or []:
+        if im and os.path.isfile(im):
+            cmd += ["-i", os.path.abspath(im)]
+    rc, out, err = _run_proc(cmd, cwd=wd, timeout=timeout, cancel=cancel)
+    text = ""
+    try:
+        if os.path.isfile(out_json):
+            with open(out_json, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            msg = ((d.get("choices") or [{}])[0].get("message") or {})
+            c = msg.get("content")
+            if isinstance(c, list):
+                c = "".join(x.get("text", "") for x in c if isinstance(x, dict))
+            text = (c or "").strip()
+    finally:
+        try: os.remove(out_json)
+        except OSError: pass
+    if not text:
+        raise RuntimeError("z-ai CLI returned an empty response: " + (_strip(err) or _strip(out))[-300:])
+    return text
+
 
 def _data_url(path):
     ext = os.path.splitext(path)[1].lower().lstrip(".") or "jpeg"
@@ -661,6 +710,7 @@ def call_provider(p, prompt, images=None, workdir=None, timeout=None, cancel=Non
     images = [im for im in (images or []) if im and os.path.isfile(im)]
     typ = p.get("type")
     if typ == "codex": text = _call_codex(p, prompt, images, workdir, timeout, cancel)
+    elif typ == "zaicli": text = _call_zaicli(p, prompt, images, workdir, timeout, cancel)
     elif typ == "opencode": text = _call_opencode(p, prompt, images, workdir, timeout, cancel)
     elif typ == "openai": text = _call_openai_compat(p, prompt, images, timeout, cancel)
     elif typ == "anthropic": text = _call_anthropic(p, prompt, images, timeout, cancel)
@@ -669,6 +719,7 @@ def call_provider(p, prompt, images=None, workdir=None, timeout=None, cancel=Non
     ms = int((time.time() - t0) * 1000)
     model = p.get("model") or ""
     if typ == "codex" and not model: model = codex_status().get("model") or "codex"
+    if typ == "zaicli" and not model: model = "glm (z-ai CLI)"
     if typ == "opencode": model = p.get("model") or ""
     return {"text": text, "provider_id": p.get("id"), "label": p.get("label") or p.get("id"), "type": typ,
             "model": model, "duration_ms": ms}
@@ -685,6 +736,8 @@ def test_provider(pid=None, inline=None):
     if not p: raise ValueError("provider not found")
     if p.get("type") == "codex" and not codex_status().get("logged_in"):
         raise RuntimeError("ChatGPT/Codex is not logged in yet.")
+    if p.get("type") == "zaicli" and not _find_bin("z-ai"):
+        raise RuntimeError("The z-ai CLI is not installed.")
     workdir = os.path.join(os.path.dirname(BASE), "StudyHub", "cache", "ai", "_tests")
     r = call_provider(p, "Connectivity test. Reply with exactly one short word: OK. Do not use tools or explain.", timeout=min(120, p.get("timeout") or 120))
     return {"ok": True, "reply": r["text"][:200], "label": r["label"], "model": r["model"], "duration_ms": r["duration_ms"]}

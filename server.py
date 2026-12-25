@@ -14,13 +14,33 @@ except Exception as _ai_exc:  # keep the library API usable even if AI Notes dep
     ai = None
     _AI_IMPORT_ERROR = str(_ai_exc)
 
+try:
+    import ai_study as study
+except Exception as _study_exc:  # Study Suite (flashcards/quiz/ask/editor)
+    study = None
+    _STUDY_IMPORT_ERROR = str(_study_exc)
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(BASE, "web")
 DB = os.path.join(BASE, "library.sqlite")
 DL_DIR = os.path.join(BASE, "downloads")
 SLIDES_CACHE = os.path.join(BASE, "cache", "slides")
 WHITEBOARD_CACHE = os.path.join(BASE, "cache", "whiteboard")
-PW_PLAYER = os.path.expanduser("~/Downloads/PW-Player/server.py")
+PW_PLAYER = os.path.join(BASE, "pw-player", "server.py")
+# v2.2 cloud support: keep every runtime write in STUDYHUB_DATA_DIR when deployed
+_SD = os.environ.get("STUDYHUB_DATA_DIR")
+if _SD:
+    try:
+        os.makedirs(_SD, exist_ok=True)
+        _lib_dst = os.path.join(_SD, "library.sqlite")
+        if not os.path.isfile(_lib_dst) and os.path.isfile(DB):
+            shutil.copy2(DB, _lib_dst)
+        DB = _lib_dst
+        DL_DIR = os.path.join(_SD, "downloads")
+        SLIDES_CACHE = os.path.join(_SD, "cache", "slides")
+        WHITEBOARD_CACHE = os.path.join(_SD, "cache", "whiteboard")
+    except Exception:
+        pass
 os.makedirs(DL_DIR, exist_ok=True); os.makedirs(SLIDES_CACHE, exist_ok=True); os.makedirs(WHITEBOARD_CACHE, exist_ok=True)
 MAX_DL = 2
 
@@ -51,7 +71,17 @@ class DownloadManager:
     def enqueue(self, lec):
         job_id = uuid.uuid4().hex[:12]
         fname = sanitize(f"{lec['course']} - {lec['title']}")[:170]
-        ext = {"WebM": ".webm", "YouTube": ".mp4", "HLS": ".mp4"}.get(lec["link_type"], ".mp4")
+        lt = lec["link_type"]
+        ext = {"WebM": ".webm", "YouTube": ".mp4", "HLS": ".mp4", "MP4": ".mp4",
+               "PDF": ".pdf", "Text": ".txt", "Audio": ""}.get(lt, ".mp4")
+        if lt == "Audio":
+            ext = os.path.splitext(urllib.parse.urlparse(lec["play_url"] or "").path)[1].lower()
+            if ext not in (".mp3", ".m4a", ".ogg", ".oga", ".opus", ".wav", ".flac", ".aac"):
+                ext = ".mp3"
+        elif lt == "Text":
+            ext = os.path.splitext(urllib.parse.urlparse(lec["play_url"] or "").path)[1].lower()
+            if ext not in (".txt", ".md", ".markdown", ".log", ".csv"):
+                ext = ".txt"
         fpath = os.path.join(DL_DIR, fname + ext)
         i = 1
         while os.path.exists(fpath):
@@ -71,10 +101,12 @@ class DownloadManager:
             self.running += 1
         self._set(job_id, status="downloading")
         # ffmpeg/yt-dlp infer format from extension: keep a real .mp4 suffix on the temp file
-        tmp = fpath + ".part" if lec["link_type"] == "WebM" else re.sub(r"\.[^.]+$", ".part.mp4", fpath)
+        direct = lec["link_type"] in ("WebM", "MP4", "Audio", "PDF", "Text")
+        tmp = fpath + ".part" if direct else re.sub(r"\.[^.]+$", ".part.mp4", fpath)
         try:
             if job_id in self._cancelled: raise InterruptedError("cancelled")
             if lec["link_type"] == "WebM": self._dl_direct(job_id, lec["play_url"], tmp)
+            elif lec["link_type"] in ("MP4", "Audio", "PDF", "Text"): self._dl_direct(job_id, lec["play_url"], tmp)
             elif lec["link_type"] == "YouTube": self._dl_yt(job_id, lec["play_url"], tmp)
             elif lec["link_type"] == "HLS": self._dl_ffmpeg(job_id, lec["play_url"], tmp, lec.get("platform", ""))
             else: raise RuntimeError(f"unsupported type {lec['link_type']}")
@@ -253,15 +285,35 @@ def fetch_whiteboard(uid):
 
 # ---------------------------------------------------------------- HTTP
 LEC_COLS = "id,platform,goal,teacher,subject,course,course_uid,title,date,duration_sec,link_type,play_url,extra_url,media_id,size_mb"
+TEXTY = (".html", ".js", ".css", ".json", ".webmanifest", ".svg")  # gzip/ETag-eligible static types
+
+def _etag(path):
+    try:
+        st = os.stat(path)
+        return f'W/"{int(st.st_mtime * 1000):x}-{st.st_size:x}"'
+    except OSError:
+        return ""
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "StudyHub/1.0"
+    server_version = "StudyHub/2.0"
     def log_message(self, fmt, *args): sys.stderr.write("[%s] %s\n" % (self.log_date_time_string(), fmt % args))
+    def _common_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+    def _accepts_gzip(self):
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
     def _json(self, obj, code=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
+        headers = [("Content-Type", "application/json; charset=utf-8")]
+        if len(body) > 1024 and self._accepts_gzip():
+            body = gzip.compress(body, compresslevel=5)
+            headers.append(("Content-Encoding", "gzip"))
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        for k, v in headers:
+            self.send_header(k, v)
+        self._common_headers()
         self.send_header("Content-Length", str(len(body))); self.end_headers()
         self.wfile.write(body)
     def _body(self):
@@ -293,6 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/downloads/([a-zA-Z0-9]+)/file$", p)
             if m: return self.api_dl_file(m.group(1))
             if p == "/api/slides": return self.api_slides(q)
+            if p == "/api/text": return self.api_text(q)
             m = re.match(r"^/api/whiteboard/(\d+)$", p)
             if m: return self.api_whiteboard(int(m.group(1)))
             if p.startswith("/api/ai/") or p == "/api/ai":
@@ -362,6 +415,31 @@ class Handler(BaseHTTPRequestHandler):
         return self.serve_file(path, ctype, download_name=download_name)
 
     def ai_get(self, p, q):
+        # ---- Study Suite (flashcards / quiz / ask / editor) ----------------
+        if p.startswith("/api/ai/study") or p.endswith("/revisions") or p == "/api/ai/study/export.csv":
+            if study is None:
+                return self._json({"error": "Study Suite failed to load: " + _STUDY_IMPORT_ERROR}, 500)
+            if p == "/api/ai/study": return self._ai_call(study.study_overview)
+            m = re.match(r"^/api/ai/study/deck/([a-zA-Z0-9_-]+)$", p)
+            if m: return self._ai_call(study.deck_get, m.group(1))
+            m = re.match(r"^/api/ai/study/quiz/([a-zA-Z0-9_-]+)$", p)
+            if m: return self._ai_call(study.quiz_get, m.group(1), q)
+            m = re.match(r"^/api/ai/study/ask/([a-zA-Z0-9_-]+)$", p)
+            if m: return self._ai_call(study.qa_history, m.group(1))
+            m = re.match(r"^/api/ai/notes/([a-zA-Z0-9_-]+)/revisions$", p)
+            if m: return self._ai_call(study.note_revisions, m.group(1))
+            if p == "/api/ai/study/export.csv":
+                try: csv_text = study.cards_export(q)
+                except Exception as e: return self._json({"error": str(e)}, 500)
+                body = csv_text.encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/csv; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="studyhub-flashcards.csv"')
+                self._common_headers()
+                self.send_header("Content-Length", str(len(body))); self.end_headers()
+                self.wfile.write(body)
+                return
+            return self._json({"error": "not found"}, 404)
         if ai is None:
             return self._json({"error": "AI Notes backend failed to load: " + _AI_IMPORT_ERROR}, 500)
         if p in ("/api/ai", "/api/ai/status"): return self._ai_call(ai.get_status)
@@ -392,6 +470,23 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"error": "not found"}, 404)
 
     def ai_post(self, p, b):
+        # ---- Study Suite POST (flashcards / quiz / ask / editor) ------------
+        if p.startswith("/api/ai/study") or p.startswith("/api/ai/notes/") and (
+                p.endswith("/edit") or p.endswith("/restore")):
+            if study is None:
+                return self._json({"error": "Study Suite failed to load: " + _STUDY_IMPORT_ERROR}, 500)
+            if p == "/api/ai/study/review": return self._ai_call(study.card_review, b)
+            m = re.match(r"^/api/ai/study/deck/([a-zA-Z0-9_-]+)/generate$", p)
+            if m: return self._ai_call(study.deck_generate, m.group(1), b.get("force") or False)
+            m = re.match(r"^/api/ai/study/quiz/([a-zA-Z0-9_-]+)/attempt$", p)
+            if m: return self._ai_call(study.quiz_attempt, b)
+            m = re.match(r"^/api/ai/study/ask/([a-zA-Z0-9_-]+)$", p)
+            if m: return self._ai_call(study.qa_ask, m.group(1), b)
+            m = re.match(r"^/api/ai/notes/([a-zA-Z0-9_-]+)/edit$", p)
+            if m: return self._ai_call(study.note_edit, b)
+            m = re.match(r"^/api/ai/notes/([a-zA-Z0-9_-]+)/revisions/restore$", p)
+            if m: return self._ai_call(study.note_restore, b)
+            return self._json({"error": "not found"}, 404)
         if ai is None:
             return self._json({"error": "AI Notes backend failed to load: " + _AI_IMPORT_ERROR}, 500)
         if p == "/api/ai/settings": return self._ai_call(ai.save_settings, b)
@@ -415,13 +510,21 @@ class Handler(BaseHTTPRequestHandler):
         if m: return self._ai_call(ai.delete_merged, m.group(1))
         return self._json({"error": "not found"}, 404)
 
-    # ---- file serving with Range
+    # ---- file serving with Range + ETag caching
     def serve_file(self, path, ctype=None, download_name=None):
         if not os.path.isfile(path): return self._json({"error": "file missing"}, 404)
         size = os.path.getsize(path)
-        ctype = ctype or {".html": "text/html; charset=utf-8", ".js": "application/javascript",
-                          ".css": "text/css", ".json": "application/json", ".pdf": "application/pdf",
-                          ".mp4": "video/mp4", ".webm": "video/webm", ".png": "image/png"}.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
+        ext = os.path.splitext(path)[1].lower()
+        ctype = ctype or {".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
+                          ".css": "text/css; charset=utf-8", ".json": "application/json",
+                          ".webmanifest": "application/manifest+json", ".pdf": "application/pdf",
+                          ".mp4": "video/mp4", ".webm": "video/webm", ".png": "image/png",
+                          ".jpg": "image/jpeg", ".woff2": "font/woff2"}.get(ext, "application/octet-stream")
+        etag = _etag(path)
+        # ETag revalidation (static assets only — downloads/PDFs skip so range requests stay simple)
+        if etag and ext in TEXTY and self.headers.get("If-None-Match") == etag:
+            self.send_response(304); self._common_headers()
+            self.send_header("ETag", etag); self.end_headers(); return
         rng = self.headers.get("Range", "")
         m = re.match(r"bytes=(\d*)-(\d*)$", rng or "")
         start, end = (0, size - 1)
@@ -430,15 +533,31 @@ class Handler(BaseHTTPRequestHandler):
             end = int(m.group(2)) if m.group(2) else size - 1
             end = min(end, size - 1)
         length = max(0, end - start + 1)
+        # gzip small text assets when no Range is requested
+        gz = None
+        if not m and ext in TEXTY and size > 2048 and self._accepts_gzip() and not download_name:
+            with open(path, "rb") as f:
+                gz = gzip.compress(f.read(), compresslevel=5)
+            if len(gz) >= size: gz = None
         self.send_response(206 if m else 200)
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
         if m: self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-        self.send_header("Content-Length", str(length))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Content-Length", str(len(gz) if gz is not None else length))
+        self._common_headers()
+        if etag and ext in TEXTY:
+            self.send_header("ETag", etag)
+            # html/css/js revalidate cheaply via ETag (304); images/fonts cache hard
+            self.send_header("Cache-Control", "no-cache" if ext != ".webmanifest" else "max-age=3600")
+        elif ext in (".png", ".jpg", ".woff2", ".svg", ".ico"):
+            self.send_header("Cache-Control", "max-age=604800")
         if download_name:
             self.send_header("Content-Disposition", f'attachment; filename="{download_name}"')
+        if gz is not None:
+            self.send_header("Content-Encoding", "gzip")
         self.end_headers()
+        if gz is not None:
+            self.wfile.write(gz); return
         with open(path, "rb") as f:
             f.seek(start); remaining = length
             while remaining > 0:
@@ -449,7 +568,8 @@ class Handler(BaseHTTPRequestHandler):
     # ---- API
     def api_health(self):
         con = connect(); total = con.execute("SELECT COUNT(*) FROM lectures").fetchone()[0]; con.close()
-        self._json({"ok": True, "lectures": total, "pw_player_8765": pw_player_alive()})
+        self._json({"ok": True, "lectures": total, "version": "2.2",
+                    "ai_notes": ai is not None, "pw_player_8765": pw_player_alive()})
     _cache = {}
     def api_stats(self):
         if "stats" in Handler._cache: return self._json(Handler._cache["stats"])
@@ -631,6 +751,36 @@ class Handler(BaseHTTPRequestHandler):
         try: path = fetch_slides(url)
         except Exception as e: return self._json({"error": f"slides fetch failed: {e}"}, 502)
         self.serve_file(path, ctype="application/pdf")
+    def api_text(self, q):
+        """Proxy a text/markdown/html lecture into clean plain text (CORS-safe reader)."""
+        url = q.get("u", "")
+        if not url.startswith("http"): return self._json({"error": "bad url"}, 400)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=45) as r:
+                raw = r.read(6 * 1024 * 1024)
+            try: txt = raw.decode("utf-8")
+            except UnicodeDecodeError: txt = raw.decode("latin-1", "replace")
+            ctype = (r.headers.get("Content-Type") or "").lower()
+            if "html" in ctype or (txt.lstrip()[:1] == "<" and "</html>" in txt.lower()):
+                body = re.sub(r"(?is)<(script|style)[^>]*>.*?</\1>", " ", txt)
+                body = re.sub(r"(?s)<br\s*/?>|</p>", "\n", body)
+                m = re.search(r"(?is)<title[^>]*>(.*?)</title>", txt)
+                title = re.sub(r"\s+", " ", m.group(1)).strip() if m else ""
+                body = re.sub(r"<[^>]+>", " ", body)
+                import html as _h
+                body = _h.unescape(body)
+                txt = body
+            txt = txt.replace("\r\n", "\n").replace("\r", "\n")
+            txt = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", txt)).strip()
+            if len(txt) < 50: raise RuntimeError("the URL returned no readable text")
+        except urllib.error.HTTPError as e:
+            return self._json({"error": f"upstream HTTP {e.code}"}, 502)
+        except Exception as e:
+            return self._json({"error": f"text fetch failed: {e}"}, 502)
+        words = len(txt.split())
+        self._json({"url": url, "chars": len(txt), "words": words,
+                    "minutes": max(1, round(words / 220)), "text": txt})
     def api_whiteboard(self, lid):
         con = connect()
         row = con.execute("SELECT platform,media_id,play_url FROM lectures WHERE id=?", (lid,)).fetchone()
@@ -680,13 +830,21 @@ class Handler(BaseHTTPRequestHandler):
         self.serve_file(r["file_path"], download_name=r["file_name"])
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=8899); ap.add_argument("--host", default="127.0.0.1")
+    ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=None); ap.add_argument("--host", default=None)
     a = ap.parse_args()
+    if a.port is None:
+        try: a.port = int(os.environ.get("PORT") or os.environ.get("STUDYHUB_PORT") or 8899)
+        except ValueError: a.port = 8899
+    if a.host is None:
+        a.host = os.environ.get("STUDYHUB_HOST") or "127.0.0.1"
     if not os.path.isfile(DB):
         print(f"library.sqlite missing — run: python3 {os.path.join(BASE,'build_db.py')}", flush=True); sys.exit(1)
-    con = connect_rw()
-    con.execute("UPDATE dl_jobs SET status='error', error='interrupted by restart' WHERE status IN ('downloading','queued')")
-    con.commit(); con.close()
+    try:
+        con = connect_rw()
+        con.execute("UPDATE dl_jobs SET status='error', error='interrupted by restart' WHERE status IN ('downloading','queued')")
+        con.commit(); con.close()
+    except Exception as _dl_exc:  # read-only deployment without STUDYHUB_DATA_DIR
+        print(f"dl-jobs cleanup skipped: {_dl_exc}", flush=True)
     # auto-start PW-Player proxy if down
     if not pw_player_alive() and os.path.isfile(PW_PLAYER):
         print("Starting PW-Player proxy on :8765 ...", flush=True)

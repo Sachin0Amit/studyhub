@@ -14,10 +14,11 @@ Re-run anytime:  python3 build_db.py
 """
 import os, sqlite3, sys, time
 
-HOME = os.path.expanduser("~")
-PW_BUILD_DB = os.path.join(HOME, ".cache/pw_excel/build.sqlite")
-UNA_XLSX = os.path.join(HOME, "Downloads/Unacademy-Latest-Completed-Lectures.xlsx")
-OUT = os.path.join(HOME, "StudyHub/library.sqlite")
+BASE = os.path.dirname(os.path.abspath(__file__))
+PW_BUILD_DB = os.path.join(BASE, "sources", "build.sqlite")
+PW_TSV_GZ = os.path.join(BASE, "sources", "pw_lectures.tsv.gz")
+UNA_XLSX = os.path.join(BASE, "sources", "Unacademy-Latest-Completed-Lectures.xlsx")
+OUT = os.path.join(BASE, "library.sqlite")
 
 SCHEMA = """
 CREATE TABLE lectures(
@@ -64,12 +65,23 @@ def build():
 
     # ---------- PW ----------
     t0 = time.time(); n_pw = 0
-    pw = sqlite3.connect(f"file:{PW_BUILD_DB}?mode=ro", uri=True)
-    q = ("SELECT goal_name,teacher_name,subject_name,batch_name,batch_uid,title,lecture_date,"
-         "duration_sec,link_kind,stream_url,play_url,folder,youtube_id,rendition FROM rows "
-         "WHERE status='playable'")
+    if os.path.isfile(PW_BUILD_DB):
+        pw = sqlite3.connect(f"file:{PW_BUILD_DB}?mode=ro", uri=True)
+        q = ("SELECT goal_name,teacher_name,subject_name,batch_name,batch_uid,title,lecture_date,"
+             "duration_sec,link_kind,stream_url,play_url,folder,youtube_id,rendition FROM rows "
+             "WHERE status='playable'")
+        pw_rows = pw.execute(q)
+    elif os.path.isfile(PW_TSV_GZ):
+        import csv, gzip
+        pw = gzip.open(PW_TSV_GZ, "rt", encoding="utf-8", newline="")
+        r = csv.reader(pw, delimiter="\t")
+        next(r, None)
+        pw_rows = ((g, t, s, c, cu, ti, d, float(dur) if dur else 0.0, k, st or None, pl or None, fo or None, yt or None, re or None)
+                   for g, t, s, c, cu, ti, d, dur, k, st, pl, fo, yt, re in r)
+    else:
+        raise FileNotFoundError(f"Missing both {PW_BUILD_DB} and {PW_TSV_GZ}")
     for (goal, teacher, subj, course, cuid, title, date, dur, kind,
-         stream, play, folder, ytid, rend) in pw.execute(q):
+         stream, play, folder, ytid, rend) in pw_rows:
         if kind == "YouTube":
             url = f"https://www.youtube.com/watch?v={ytid}" if ytid else play
             BATCH.append(("pw", goal, teacher, subj, course, cuid, title, date, dur,

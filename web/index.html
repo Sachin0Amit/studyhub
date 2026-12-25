@@ -4,12 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#070a11">
+<meta name="description" content="StudyHub — one searchable library for PW, Unacademy & Apna College lectures, with an advanced player and online AI handwritten notes.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="StudyHub">
 <title>StudyHub — PW + Unacademy + Apna College Lecture Library</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='16' fill='%23ff8a3d'/><path d='M17 25 32 17l15 8-15 8-15-8z' fill='%23fff'/><path d='M23 31v8c5 4 13 4 18 0v-8' stroke='%23fff' stroke-width='4' fill='none' stroke-linecap='round'/></svg>">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<script>
+/* theme bootstrap — runs before first paint to avoid a flash */
+(function(){
+  try{
+    var t = localStorage.getItem("sh_theme") || "dark";
+    if (t === "system") t = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    if (t === "light") document.documentElement.setAttribute("data-theme", "light");
+  }catch(e){}
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=2">
 </head>
 <body>
 <div class="app-shell">
@@ -32,6 +48,7 @@
       <a href="#/downloads" data-nav="downloads"><span class="nav-ico" data-ico="download"></span><span>Downloads</span><span class="nav-count badge hidden" id="dl-badge"></span></a>
       <span class="nav-label">AI Studio</span>
       <a href="#/notes" data-nav="notes"><span class="nav-ico" data-ico="bookOpen"></span><span>AI Notes</span><span class="nav-count badge hidden" id="ai-badge"></span><span class="ai-nav-dot" id="ai-nav-dot" title="AI providers"></span></a>
+      <a href="#/study" data-nav="study"><span class="nav-ico" data-ico="cards"></span><span>Study Suite</span><span class="nav-count badge hidden" id="study-badge"></span></a>
       <a href="#/ai-settings" data-nav="ai-settings"><span class="nav-ico" data-ico="gear"></span><span>AI Settings</span></a>
     </nav>
 
@@ -54,7 +71,9 @@
         <input id="global-q" type="search" placeholder="Search 22.9 lakh lectures, courses, teachers…" autocomplete="off" spellcheck="false">
         <kbd>/</kbd>
       </label>
+      <button class="icon-btn cmdk-btn" id="cmdk-btn" title="Command palette (Ctrl+K)"><span data-ico="command"></span></button>
       <div class="top-right">
+        <button class="icon-btn" id="theme-btn" data-act="toggle-theme" title="Switch theme (light/dark)" data-ico="sun"></button>
         <a class="top-pill" href="#/downloads"><span data-ico="download"></span><span class="top-pill-txt">Downloads</span></a>
         <button class="icon-btn top-help" data-act="open-shortcuts" title="Keyboard shortcuts" data-ico="circle-help"></button>
       </div>
@@ -87,13 +106,16 @@
       <span><kbd>PageUp</kbd> / <kbd>PageDown</kbd><em>Previous / next whiteboard slide</em></span>
       <span><kbd>[</kbd> / <kbd>]</kbd><em>Previous / next lecture</em></span>
       <span><kbd>?</kbd> / <kbd>Esc</kbd><em>This help / close</em></span>
+      <span><kbd>Ctrl</kbd>+<kbd>K</kbd><em>Command palette</em></span>
+      <span><kbd>Ctrl</kbd>+<kbd>J</kbd><em>Toggle light / dark theme</em></span>
     </div>
   </div>
 </div>
 <a class="ai-fab hidden" id="ai-fab" href="#/notes" title="AI Notes jobs running — open AI Notes"></a>
 <div id="toasts"></div>
-<script src="/vendor/hls.min.js"></script>
-<script src="/ai.js"></script>
-<script src="/app.js"></script>
+<script src="/vendor/hls.min.js?v=2"></script>
+<script src="/ai.js?v=3"></script>
+<script src="/study.js?v=3"></script>
+<script src="/app.js?v=3"></script>
 </body>
 </html>

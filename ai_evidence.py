@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Evidence extraction for StudyHub AI Notes.
 
-Turns a lecture into structured study evidence:
-  video download (PW / Unacademy / Apna HLS+WebM / YouTube) -> audio -> transcript (faster-whisper)
-  -> sampled frames -> OCR (tesseract) -> contact sheets for vision models
+Turns a lecture into structured study evidence — fully ONLINE by default:
+  lecture stream (PW / Unacademy / Apna HLS+WebM / YouTube) -> audio-only track
+  captured straight from the network (opus, ~10 MB/hour — the video is NEVER
+  downloaded to disk) -> transcript (faster-whisper) -> frames sampled one-by-one
+  straight from the stream (only the segments around each timestamp are fetched)
+  -> OCR (tesseract) -> contact sheets for vision models
   -> Openverse illustration search (free commercial licences, with attribution)
+
+Legacy "download" mode (download the full video first) is still available as a
+fallback for streams that cannot be read incrementally.
 """
 import concurrent.futures, hashlib, html, json, math, os, re, shutil, socket, subprocess, threading, time, urllib.parse, urllib.request
 
@@ -19,7 +25,7 @@ for _d in (EVIDENCE_CACHE, IMAGE_CACHE):
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 OV_UA = "StudyHubAINotes/1.0 (local educational notes generator)"
-WHISPER_ROOT = os.path.expanduser("~/.cache/ai_whisper")
+WHISPER_ROOT = os.path.join(BASE, "cache", "ai_whisper")
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT_REG = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 WHISPER_MODELS = {}
@@ -96,6 +102,11 @@ def _ffprobe_duration(path):
         return 0.0
 
 
+DIRECT_TYPES = ("WebM", "MP4", "Audio", "PDF", "Text")   # any plain HTTP fetch
+STREAMABLE_TYPES = ("HLS", "WebM", "MP4", "Audio")       # ffmpeg reads the URL directly
+DOC_TYPES = ("PDF", "Text")                                 # the document IS the lecture
+
+
 def download_video(lec, workdir, ctx=None):
     path = os.path.join(workdir, "video.mp4")
     lt = lec.get("link_type")
@@ -117,7 +128,8 @@ def download_video(lec, workdir, ctx=None):
         _run([yt, "--no-playlist", "--newline", "--no-warnings", "-f",
               "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[ext=mp4]/best",
               "--merge-output-format", "mp4", "-o", path, url], timeout=timeout, ctx=ctx)
-    elif lt == "WebM":
+    elif lt in DIRECT_TYPES:
+        # direct media/document URL (Unacademy .webm, any .mp4, audio files, PDFs, text)
         _download_stream(url, path, ctx=ctx, timeout=min(600, 120 + dur))
     else:
         raise RuntimeError(f"Unsupported stream type: {lt}")
@@ -136,6 +148,261 @@ def extract_audio(video, workdir, ctx=None):
     return wav
 
 
+# --------------------------------------------------------------------------- ONLINE streaming evidence
+_ENC_CACHE = {}
+
+
+def _ffmpeg_has_encoder(name):
+    """True if this ffmpeg build can encode `name` (cached)."""
+    if name not in _ENC_CACHE:
+        try:
+            out = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=15).stdout
+            _ENC_CACHE[name] = re.search(rf"\s{name}\s", out) is not None
+        except Exception:
+            _ENC_CACHE[name] = False
+    return _ENC_CACHE[name]
+
+
+def _audio_codec_args():
+    """Smallest compressed 16 kHz mono voice format this ffmpeg supports."""
+    if _ffmpeg_has_encoder("libopus"):
+        return ["-c:a", "libopus", "-b:a", "24k"], ".opus"
+    if _ffmpeg_has_encoder("libmp3lame"):
+        return ["-c:a", "libmp3lame", "-b:a", "32k"], ".mp3"
+    return ["-c:a", "aac", "-b:a", "40k"], ".m4a"
+
+
+def stream_audio(lec, workdir, ctx=None):
+    """ONLINE MODE: capture only the lecture audio straight from the network stream.
+
+    No video file is ever written to disk — ffmpeg reads the stream, keeps the
+    audio packets and discards the video as it goes (~10 MB per hour of lecture).
+    Works for HLS (PW proxy / Apna Wistia), direct .webm/.mp4 videos and
+    audio-only lectures (.mp3/.m4a/.ogg/.wav — the audio track IS the lecture).
+    Returns (path, mime_label), or raises on failure.
+    """
+    lt = lec.get("link_type")
+    url = lec.get("play_url") or ""
+    dur = float(lec.get("duration_sec") or 0)
+    if not url:
+        raise RuntimeError("Lecture has no stream URL")
+    _stage(ctx, "download", 6, "Streaming the lecture audio — no video download…")
+    if lt == "YouTube":
+        yt = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp")
+        if not os.path.isfile(yt):
+            raise RuntimeError("yt-dlp not found — needed to stream YouTube audio")
+        out_base = os.path.join(workdir, "audio")
+        timeout = min(2400, 300 + max(0, dur) * 2.0)
+
+        def on_line(line):
+            m = re.search(r"(\d+\.\d+)%", line)
+            if m and ctx is not None:
+                ctx.set_stage("download", round(6 + 18 * float(m.group(1)) / 100.0, 1),
+                              f"Streaming audio… {m.group(1)}%")
+        _run([yt, "--no-playlist", "--newline", "--no-warnings", "--newline",
+              "-f", "bestaudio[ext=m4a]/bestaudio/best", "-o", out_base + ".%(ext)s", url],
+             timeout=timeout, ctx=ctx, on_line=on_line)
+        got = [f for f in (os.path.join(workdir, n) for n in os.listdir(workdir))
+               if n.startswith("audio") and os.path.isfile(f) and os.path.getsize(f) > 2000]
+        if not got:
+            raise RuntimeError("YouTube audio stream produced no file")
+        return got[0], "audio only (downloaded via yt-dlp, no video)"
+    # HLS (PW proxy / Apna Wistia), direct .webm/.mp4 videos and audio-only files:
+    # ffmpeg reads the URL directly
+    if lt not in STREAMABLE_TYPES:
+        raise RuntimeError(f"Unsupported stream type for online mode: {lt}")
+    if lec.get("platform") == "pw" and lt == "HLS" and not pw_alive():
+        raise RuntimeError("PW stream helper is not running on :8765. Run ./start.sh and retry.")
+    codec, ext = _audio_codec_args()
+    path = os.path.join(workdir, "audio" + ext)
+    timeout = min(2400, 240 + max(0, dur) * 1.6)
+    dur_hint = ["-t", str(int(dur) + 30)] if dur > 0 else []
+
+    def on_line(line):
+        m = re.search(r"time=(\d+):(\d+):([\d.]+)", line)
+        if m and ctx is not None and dur > 0:
+            t = int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+            ctx.set_stage("download", round(6 + 18 * min(1.0, t / dur), 1),
+                          f"Streaming audio… {fmt_clock(t)} / {fmt_clock(dur)}")
+    _run(["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-stats", "-stats_period", "5",
+          "-user_agent", UA, "-i", url, "-vn", "-ac", "1", "-ar", "16000", *codec, *dur_hint, path],
+         timeout=timeout, ctx=ctx, on_line=on_line)
+    if not os.path.isfile(path) or os.path.getsize(path) < 2000:
+        raise RuntimeError("Audio streaming produced no usable track")
+    mb = os.path.getsize(path) / 1e6
+    rate = mb / max(dur / 3600.0, 1 / 3600.0) if dur > 0 else 0.0
+    if lt == "Audio":
+        return path, f"audio lecture captured · {mb:.1f} MB (no video involved at all)"
+    return path, f"opus voice track · {mb:.1f} MB (~{rate:.0f} MB per hour — video never downloaded)"
+
+
+# --------------------------------------------------------------------------- document lectures (PDF / Text)
+def fetch_document(lec, workdir, ctx=None, max_bytes=12 * 1024 * 1024):
+    """ONLINE MODE for document lectures: fetch the PDF / text file that IS the
+    lecture (a document was never a video, so nothing is "downloaded" beyond the
+    lecture itself) and pull its text out.
+    Returns {path, kind, text, pages, label}.
+    """
+    lt = lec.get("link_type")
+    url = lec.get("play_url") or ""
+    if lt not in DOC_TYPES:
+        raise RuntimeError(f"Not a document lecture: {lt}")
+    if not url:
+        raise RuntimeError("Lecture has no document URL")
+    ext = ".pdf" if lt == "PDF" else ".txt"
+    path = os.path.join(workdir, "document" + ext)
+    _stage(ctx, "download", 6, "Fetching the lecture document…")
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    got = 0
+    with urllib.request.urlopen(req, timeout=90) as r, open(path, "wb") as f:
+        while True:
+            _ctxcheck(ctx)
+            chunk = r.read(256 * 1024)
+            if not chunk:
+                break
+            got += len(chunk)
+            if got > max_bytes:
+                raise RuntimeError(f"Document is larger than {max_bytes // (1024 * 1024)} MB")
+            f.write(chunk)
+    if got < 200:
+        raise RuntimeError("Document download produced no usable file")
+    if lt == "PDF":
+        with open(path, "rb") as f:
+            head = f.read(5)
+        if head != b"%PDF-":
+            raise RuntimeError("The URL did not return a PDF")
+        # text layer via pdftotext (layout mode keeps columns readable)
+        txt = subprocess.run(["pdftotext", "-layout", path, "-"], capture_output=True, text=True,
+                             timeout=120).stdout or ""
+        pages = 0
+        try:
+            info = subprocess.run(["pdfinfo", path], capture_output=True, text=True, timeout=30).stdout
+            m = re.search(r"^Pages:\s+(\d+)", info, re.M)
+            if m:
+                pages = int(m.group(1))
+        except Exception:
+            pass
+        txt = _norm_doc_text(txt)
+        if len(txt) < 120:
+            raise RuntimeError("This PDF has no readable text layer (it may be scanned images only)")
+        return {"path": path, "kind": "PDF", "text": txt, "pages": pages,
+                "label": f"PDF lecture · {pages or '?'} pages · {len(txt.split())} words of text"}
+    # plain text / markdown / html
+    raw = open(path, "rb").read()
+    try:
+        txt = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        txt = raw.decode("latin-1", "replace")
+    stripped = txt.lstrip()
+    if stripped[:1] == "<" and "</html>" in txt.lower():
+        txt = _strip_html(txt)
+    txt = _norm_doc_text(txt)
+    if len(txt) < 120:
+        raise RuntimeError("The text lecture has no readable content")
+    return {"path": path, "kind": "Text", "text": txt, "pages": 0,
+            "label": f"text lecture · {len(txt.split())} words"}
+
+
+def _norm_doc_text(t):
+    t = (t or "").replace("\r\n", "\n").replace("\r", "\n")
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    return t.strip()
+
+
+def doc_transcript(doc, ctx=None):
+    """Turn document text into the same shape Whisper returns: chunked into
+    segments with page-timed pseudo-timestamps (1 page ≈ 1 minute of reading)."""
+    text = doc.get("text") or ""
+    paras = [re.sub(r"\s+", " ", p).strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    chunks, cur = [], ""
+    for p in paras:
+        if len(cur) + len(p) + 1 > 1100 and cur:
+            chunks.append(cur)
+            cur = p
+        else:
+            cur = (cur + "\n" + p).strip()
+    if cur.strip():
+        chunks.append(cur)
+    if not chunks:
+        raise RuntimeError("No readable text in this document")
+    segs = []
+    page_step = 60.0 if doc.get("kind") == "PDF" else 55.0
+    for i, ch in enumerate(chunks):
+        segs.append({"start": round(i * page_step, 2), "end": round((i + 1) * page_step, 2), "text": ch[:2000]})
+    out = {"segments": segs, "text": " ".join(s["text"] for s in segs), "language": "",
+           "duration": round(len(segs) * page_step, 2), "model": "document"}
+    return out
+
+
+def doc_frames(pdf_path, out_dir, max_frames=24, cache_dir=None, ctx=None):
+    """Render PDF pages as the "frames" of a document lecture (first + evenly
+    spread pages, e.g. 24 pages max). Same metadata shape as video frames so
+    contact sheets and vision prompts work unchanged."""
+    from PIL import Image
+    os.makedirs(out_dir, exist_ok=True)
+    cache_dir = cache_dir or out_dir
+    cache_path = os.path.join(out_dir, "frames.json")
+    if os.path.isfile(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as f:
+                meta = json.load(f)
+            if meta and all(os.path.isfile(os.path.join(out_dir, os.path.basename(m["file"]))) for m in meta) \
+                    and len(meta) <= max_frames:
+                _stage(ctx, "frames", 46, f"Reusing {len(meta)} cached page renders…")
+                return meta
+        except Exception:
+            pass
+    _stage(ctx, "frames", 45, "Rendering document pages for the AI panel…")
+    pages = 0
+    try:
+        info = subprocess.run(["pdfinfo", pdf_path], capture_output=True, text=True, timeout=30).stdout
+        m = re.search(r"^Pages:\s+(\d+)", info, re.M)
+        if m:
+            pages = int(m.group(1))
+    except Exception:
+        pass
+    if pages <= 0:
+        return []
+    n = max(1, min(int(max_frames), pages))
+    idxs = sorted(set([1] + [max(1, min(pages, round(1 + i * (pages - 1) / max(1, n - 1)))) for i in range(n)]))
+    frames = []
+    done = [0]
+    for pno in idxs:
+        _ctxcheck(ctx)
+        base = os.path.join(out_dir, f"p_{pno:03d}")
+        try:
+            _run(["pdftoppm", "-f", str(pno), "-l", str(pno), "-jpeg", "-r", "110", "-scale-to", "960", pdf_path, base],
+                 timeout=60, ctx=ctx)
+        except InterruptedError:
+            raise
+        except Exception:
+            continue
+        cands = [fn for fn in os.listdir(out_dir) if fn.startswith(f"p_{pno:03d}") and fn.endswith(".jpg")]
+        if not cands:
+            continue
+        p = os.path.join(out_dir, cands[0])
+        try:
+            im = Image.open(p)
+            mean, std = _img_stats(im)
+            frames.append({"i": len(frames), "t": float(pno * 60), "file": os.path.basename(p),
+                           "w": im.size[0], "h": im.size[1], "hash": f"{_ahash(im):016x}",
+                           "mean": mean, "std": std, "blank": bool(std < 7.0), "ocr": "", "page": pno})
+        except Exception:
+            continue
+        finally:
+            done[0] += 1
+            if ctx is not None:
+                ctx.set_stage("frames", round(45 + 3 * done[0] / max(1, len(idxs)), 1),
+                              f"Rendering pages… {done[0]}/{len(idxs)}")
+    if frames:
+        os.makedirs(cache_dir, exist_ok=True)
+        with open(cache_path + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(frames, f, ensure_ascii=False)
+        os.replace(cache_path + ".tmp", cache_path)
+    return frames
+
+
 def _get_whisper(model_name):
     with WHISPER_LOCK:
         m = WHISPER_MODELS.get(model_name)
@@ -145,6 +412,24 @@ def _get_whisper(model_name):
                              download_root=WHISPER_ROOT, cpu_threads=8)
             WHISPER_MODELS[model_name] = m
         return m
+
+
+def _load_audio_array(path, ctx=None):
+    """Decode any audio file to a 16 kHz mono float32 numpy array with ffmpeg.
+    Bypasses PyAV entirely — some PyAV builds reject faster-whisper's
+    `metadata_errors` kwarg and crash on decode_audio()."""
+    import wave
+    import numpy as np
+    wav = os.path.splitext(path)[0] + ".whisper16k.wav"
+    _run(["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-i", path,
+          "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], timeout=600, ctx=ctx)
+    try:
+        with wave.open(wav, "rb") as w:
+            raw = w.readframes(w.getnframes())
+        return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    finally:
+        try: os.remove(wav)
+        except OSError: pass
 
 
 def transcribe(audio, cache_dir, model_name="base", ctx=None, language_hint=None):
@@ -164,22 +449,46 @@ def transcribe(audio, cache_dir, model_name="base", ctx=None, language_hint=None
     model = _get_whisper(model_name)
     segs = []
     dur = _ffprobe_duration(audio)
-    with WHISPER_LOCK:
-        _ctxcheck(ctx)
-        # English decoding gives clean, fast transcripts even for Hinglish lectures (Whisper
-        # translates Hindi speech to English); the AI then writes notes in the chosen language.
-        segments, info = model.transcribe(audio, vad_filter=True, beam_size=1, condition_on_previous_text=False,
-                                          language=language_hint or "en",
-                                          vad_parameters={"min_silence_duration_ms": 400})
+
+    def collect(segments):
+        out = []
         for s in segments:
             _ctxcheck(ctx)
             txt = re.sub(r"\s+", " ", s.text or "").strip()
             if not txt:
                 continue
-            segs.append({"start": round(float(s.start), 2), "end": round(float(s.end), 2), "text": txt})
+            out.append({"start": round(float(s.start), 2), "end": round(float(s.end), 2), "text": txt})
             if ctx is not None and dur:
                 pct = 30 + min(13, 13 * float(s.end) / dur)
                 ctx.set_stage("transcribe", round(pct, 1), f"Transcribing… {fmt_clock(s.end)} / {fmt_clock(dur)}")
+        return out
+
+    with WHISPER_LOCK:
+        _ctxcheck(ctx)
+        # English decoding gives clean, fast transcripts even for Hinglish lectures (Whisper
+        # translates Hindi speech to English); the AI then writes notes in the chosen language.
+        a_in = audio
+        # VAD trims music/silence and speeds up long lectures, but sparse speech
+        # (quiet voices over music beds) can be filtered away entirely → retry without it.
+        for use_vad in (True, False):
+            def _run_model(a):
+                return model.transcribe(a, vad_filter=use_vad, beam_size=1, condition_on_previous_text=False,
+                                        language=language_hint or "en",
+                                        vad_parameters={"min_silence_duration_ms": 400})
+            try:
+                segments, info = _run_model(a_in)
+            except TypeError as te:
+                # PyAV build mismatch (metadata_errors kwarg) → decode to a raw array with ffmpeg
+                if "metadata_errors" not in str(te):
+                    raise
+                _stage(ctx, "transcribe", 32, "Decoding the audio track with ffmpeg…")
+                a_in = _load_audio_array(audio, ctx=ctx)
+                segments, info = _run_model(a_in)
+            segs = collect(segments)
+            if segs:
+                break
+            if use_vad:
+                _stage(ctx, "transcribe", 31, "Sparse speech — re-listening without the voice filter…")
     if not segs:
         raise RuntimeError("Whisper found no speech in this lecture")
     out = {"segments": segs, "text": " ".join(x["text"] for x in segs),
@@ -220,10 +529,18 @@ def _img_stats(img):
     return round(st.mean[0], 1), round(st.stddev[0], 1)
 
 
-def _grab_frame(video, t, out, ctx=None):
-    cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error", "-ss", f"{max(0.0, t):.2f}", "-i", video,
-           "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "4", out]
-    _run(cmd, timeout=45, ctx=ctx)
+def _grab_frame(source, t, out, ctx=None, is_url=False, headers=True):
+    """Grab one frame at time t. `source` is a local video file, or a stream URL
+    (is_url=True) — for URLs ffmpeg seeks into the stream and fetches only the
+    segments around t, so no video is ever written to disk."""
+    cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error"]
+    if is_url and headers:
+        cmd += ["-user_agent", UA]
+    if is_url:
+        cmd += ["-seekable", "1"]
+    cmd += ["-ss", f"{max(0.0, t):.2f}", "-i", source,
+            "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "4", out]
+    _run(cmd, timeout=90 if is_url else 45, ctx=ctx)
     return os.path.isfile(out) and os.path.getsize(out) > 800
 
 
@@ -251,8 +568,12 @@ def _ocr_frame(path):
         return ""
 
 
-def extract_frames(video, duration, out_dir, max_frames=36, cache_dir=None, ctx=None):
-    """Extract up to max_frames evenly spaced frames, compute hashes/stats, OCR them, return metadata list."""
+def extract_frames(source, duration, out_dir, max_frames=36, cache_dir=None, ctx=None, is_url=False):
+    """Extract up to max_frames evenly spaced frames, compute hashes/stats, OCR them, return metadata list.
+
+    `source` is either a local video file (is_url=False) or the lecture stream URL
+    (is_url=True) — in online mode each frame is fetched straight from the stream,
+    so the video is never downloaded."""
     from PIL import Image
     os.makedirs(out_dir, exist_ok=True)
     cache_dir = cache_dir or out_dir
@@ -267,8 +588,10 @@ def extract_frames(video, duration, out_dir, max_frames=36, cache_dir=None, ctx=
                 return meta
         except Exception:
             pass
-    _stage(ctx, "frames", 45, "Sampling lecture frames…")
-    dur = float(duration or _ffprobe_duration(video) or 0)
+    _stage(ctx, "frames", 45, "Sampling lecture frames straight from the stream…" if is_url else "Sampling lecture frames…")
+    dur = float(duration or 0)
+    if dur <= 0 and not is_url:
+        dur = _ffprobe_duration(source) or 0.0
     if dur <= 0:
         raise RuntimeError("Could not determine lecture duration for frame sampling")
     n = max(1, min(int(max_frames), int(math.ceil(dur / 2.0)), 48))
@@ -277,12 +600,13 @@ def extract_frames(video, duration, out_dir, max_frames=36, cache_dir=None, ctx=
     names = [f"f_{i:03d}.jpg" for i in range(n)]
     done = [0]
     lock = threading.Lock()
+    workers = 3 if is_url else 4
 
     def work(i):
         _ctxcheck(ctx)
         ok = False
         try:
-            ok = _grab_frame(video, times[i], os.path.join(out_dir, names[i]), ctx=ctx)
+            ok = _grab_frame(source, times[i], os.path.join(out_dir, names[i]), ctx=ctx, is_url=is_url)
         except InterruptedError:
             raise
         except Exception:
@@ -294,7 +618,7 @@ def extract_frames(video, duration, out_dir, max_frames=36, cache_dir=None, ctx=
         return i, ok
 
     got = set()
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
         for i, ok in ex.map(work, range(n)):
             if ok:
                 got.add(i)

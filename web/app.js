@@ -62,12 +62,15 @@ const ICONS = {
   theater: '<rect x="2.8" y="5" width="18.4" height="14" rx="2.4"/><path d="M2.8 8.5h18.4M2.8 15.5h18.4"/>',
   fullscreen: '<path d="M4 9V4.5h4.5M20 9V4.5h-4.5M4 15v4.5h4.5M20 15v4.5h-4.5"/>',
   volume: '<path d="M4 9.5h3.5l4.5-4v13l-4.5-4H4v-5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  headphones: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.6" width="4.6" height="6.4" rx="2.1"/><rect x="16.4" y="13.6" width="4.6" height="6.4" rx="2.1"/>',
   "volume-x": '<path d="M4 9.5h3.5l4.5-4v13l-4.5-4H4v-5z"/><path d="m16 9.5 4.5 5M20.5 9.5l-4.5 5"/>',
   "skip-back": '<path d="M6 5v14"/><path d="M19 5.5 9 12l10 6.5v-13z"/>',
   "skip-forward": '<path d="M18 5v14"/><path d="M5 5.5 15 12 5 18.5v-13z"/>',
   rewind: '<path d="M11.5 6.5 4 12l7.5 5.5v-11z"/><path d="M20 6.5 12.5 12 20 17.5v-11z"/>',
   forward: '<path d="M12.5 6.5 20 12l-7.5 5.5v-11z"/><path d="M4 6.5 11.5 12 4 17.5v-11z"/>',
   info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.5"/><path d="M12 7.6h.01"/>',
+  cards: '<rect x="8.8" y="3.2" width="11.4" height="11.4" rx="2.2"/><path d="M15.2 17.6H6.2a1.8 1.8 0 0 1-1.8-1.8V6.8"/>',
+  chat: '<path d="M20.5 11.7a8 8 0 0 1-11.7 7.1L4 20.5l1.7-4.8A8 8 0 1 1 20.5 11.7z"/><path d="M8.8 12.6h.01M12 12.6h.01M15.2 12.6h.01"/>',
   graduation: '<path d="m2.5 9.5 9.5-4.5 9.5 4.5-9.5 4.5-9.5-4.5z"/><path d="M6.5 11.6v4.4c3.6 2.4 7.4 2.4 11 0v-4.4"/><path d="M21.5 9.5v5"/>',
   rocket: '<path d="M12 3c3.4 1.4 5.4 4.6 5.4 8.4L15.6 14H8.4l-1.8-2.6C6.6 7.6 8.6 4.4 12 3z"/><circle cx="12" cy="9.2" r="1.7"/><path d="M8.4 14c-1.7.8-2.6 2.2-2.6 4.2 2-.1 3.5-.8 4.4-2.2M15.6 14c1.7.8 2.6 2.2 2.6 4.2-2-.1-3.5-.8-4.4-2.2"/>',
   flame: '<path d="M12 21c3.7 0 6.3-2.4 6.3-5.8 0-4.2-4.4-5.7-4.4-10.2-2.6 1.2-4.2 3.5-4.2 6 0-1.2-.7-2.2-1.6-2.8-.8 1.4-2.4 3.4-2.4 6.6C5.7 18.4 8.3 21 12 21z"/>',
@@ -84,7 +87,11 @@ const ICONS = {
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/>',
   puzzle: '<path d="M9.5 4.5a2 2 0 1 1 4 0V6h3.2a1.3 1.3 0 0 1 1.3 1.3V10h1.5a2 2 0 1 1 0 4H18v3.2a1.3 1.3 0 0 1-1.3 1.3H14v-1.5a2 2 0 1 0-4 0V18.5H6.8a1.3 1.3 0 0 1-1.3-1.3V14H7a2 2 0 1 0 0-4H5.5V7.3A1.3 1.3 0 0 1 6.8 6h2.7V4.5z"/>',
   newspaper: '<path d="M4.5 5.5h13v13a2 2 0 0 0 2 2h-13a2 2 0 0 1-2-2v-13z"/><path d="M17.5 8.5H20a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2"/><path d="M7.5 9h7M7.5 12.5h7M7.5 16h4"/>',
-  image: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.6 3.5 3.2 3-2.8 4.5 4.2"/>'
+  image: '<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-4.6 3.5 3.2 3-2.8 4.5 4.2"/>',
+  sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4 17 7M7 17l-1.6 1.6"/>',
+  moon: '<path d="M20.4 14A8.4 8.4 0 1 1 10 3.6a6.8 6.8 0 0 0 10.4 10.4z"/>',
+  command: '<rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="m7.2 9.5 2.8 2.5-2.8 2.5"/><path d="M12.5 14.5h4.3"/>',
+  activity: '<path d="M3.5 12.5h3.5l2.5-7 3.5 13 2.5-8h5"/>'
 };
 function icoSvg(name, cls = "") {
   return `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.book}</svg>`;
@@ -130,7 +137,7 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 const PLAT_NAMES = { pw: "PW", una: "Unacademy", apna: "Apna College" };
 const PLAT_FULL = { pw: "Physics Wallah", una: "Unacademy", apna: "Apna College" };
 const platChip = p => p === "apna" ? `<span class="pchip apna">Apna College</span>` : p === "pw" ? `<span class="pchip pw">PW</span>` : `<span class="pchip una">Unacademy</span>`;
-const typeBadge = t => `<span class="tbadge ${t === "HLS" ? "hls" : t === "YouTube" ? "yt" : t === "WebM" ? "webm" : ""}">${esc(t)}</span>`;
+const typeBadge = t => `<span class="tbadge ${t === "HLS" ? "hls" : t === "YouTube" ? "yt" : t === "WebM" ? "webm" : t === "MP4" ? "mp4" : t === "Audio" ? "aud" : t === "PDF" ? "pdf" : t === "Text" ? "txt" : ""}">${esc(t)}</span>`;
 const hue = s => { let h = 0; for (const c of String(s || "StudyHub")) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 function posterVars(name, platform) {
   let h = hue(name);
@@ -451,6 +458,8 @@ async function viewHome() {
       <div class="stat-card"><div class="stat-ico">${icoSvg("book")}</div><div><div class="stat-val" data-count="${totCourses}">${fmtNum(totCourses)}</div><div class="stat-lbl">courses &amp; batches</div></div></div>
       <div class="stat-card"><div class="stat-ico">${icoSvg("target")}</div><div><div class="stat-val" data-count="${totGoals}">${fmtNum(totGoals)}</div><div class="stat-lbl">exam goals &amp; tracks</div></div></div>
     </div>
+
+    ${insightsHtml()}
 
     ${cont.length ? `
     <div class="section-head">
@@ -873,6 +882,8 @@ function saveProgress(force) {
   if (!force && now - (pl.lastSave || 0) < 5000) return;
   pl.lastSave = now;
   const all = store.get(PROG, {});
+  const prev = all[pl.lec.id];
+  if (prev && t > (prev.pos || 0) && t - (prev.pos || 0) < 90) trackWatch(t - prev.pos);
   all[pl.lec.id] = progRecord(pl.lec, t, d);
   store.set(PROG, all);
   updateNavCounts();
@@ -1536,15 +1547,18 @@ async function viewWatch(id) {
     return;
   }
   const isYT = lec.link_type === "YouTube", isHLS = lec.link_type === "HLS";
-  const wbEligible = lec.platform === "una" && !isYT;
+  const isAudio = lec.link_type === "Audio";
+  const isDoc = lec.link_type === "PDF" || lec.link_type === "Text";
+  const wbEligible = lec.platform === "una" && !isYT && !isAudio && !isDoc;
+  let docPos = 0; // reading position in seconds-equivalent for document lectures
   const resume = progOf(id);
   const vid = () => $("#vid");
   window.__vid = vid;
   let wb = null;
   pl = { lec, hls: null, yt: null, loopA: null, loopB: null, lastSave: 0, endedFired: false,
-    time() { return isYT ? (pl.yt?.getCurrentTime?.() || 0) : (vid()?.currentTime || 0); },
-    dur() { return isYT ? (pl.yt?.getDuration?.() || lec.duration_sec || 0) : (vid()?.duration || lec.duration_sec || 0); },
-    playing() { return isYT ? pl.yt?.getPlayerState?.() === 1 : !vid()?.paused; } };
+    time() { if (isDoc) return docPos; return isYT ? (pl.yt?.getCurrentTime?.() || 0) : (vid()?.currentTime || 0); },
+    dur() { if (isDoc) return lec.duration_sec || 60; return isYT ? (pl.yt?.getDuration?.() || lec.duration_sec || 0) : (vid()?.duration || lec.duration_sec || 0); },
+    playing() { if (isDoc) return false; return isYT ? pl.yt?.getPlayerState?.() === 1 : !vid()?.paused; } };
   const resumePos = resume && resume.pos > 10 && resume.pos < resume.dur * 0.95 ? resume.pos : 0;
   const isFav = isFavL(lec.id);
 
@@ -1564,7 +1578,12 @@ async function viewWatch(id) {
         <div class="p-glow" style="background:radial-gradient(closest-side, ${{ pw: "rgba(255,122,26,.9)", una: "rgba(18,201,138,.85)", apna: "rgba(139,92,246,.85)" }[lec.platform] || "rgba(124,155,255,.85)"}, transparent)"></div>
         <div class="pwrap" id="pwrap">
           <div class="pstage" id="pstage">
-            ${isYT ? `<div class="ytbox"><div id="yt-player"></div><div class="yt-hit" title="Play / pause · double-click to seek"></div></div>` : `<video id="vid" playsinline crossorigin="anonymous"></video>`}
+            ${isYT ? `<div class="ytbox"><div id="yt-player"></div><div class="yt-hit" title="Play / pause · double-click to seek"></div></div>`
+      : isDoc ? (lec.link_type === "PDF"
+              ? `<div class="docstage" id="docstage"><iframe id="doc-frame" src="/api/slides?u=${encodeURIComponent(lec.play_url)}" title="Lecture PDF"></iframe></div>`
+              : `<div class="docstage reader-stage" id="reader"><div class="reader-inner" id="reader-inner"><div class="loading"><span class="spinner"></span></span>Loading lecture text…</div></div></div>`)
+      : `<video id="vid" playsinline></video>${isAudio ? `
+            <div class="audiostage" aria-hidden="true"><div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="aud-title">${esc(lec.title.replace(/^Lecture \d+\s*[—–-]\s*/, ""))}</div><div class="aud-sub">${icoSvg("headphones", "ic-xs")} Audio lecture · use the transport below</div></div>` : ""}`}
             ${wbEligible ? `<div class="wb-stage hidden" id="wb-stage" aria-hidden="true"><canvas id="wb-base"></canvas><canvas id="wb-anno"></canvas><canvas id="wb-laser"></canvas></div>
             <div class="wb-loading hidden" id="wb-loading">${icoSvg("layers")} Loading synced whiteboard…</div>
             <div class="wb-bar hidden" id="wb-bar" role="group" aria-label="Whiteboard view">
@@ -1582,7 +1601,14 @@ async function viewWatch(id) {
             <div class="wb-poll hidden" id="wb-poll"></div>` : ""}
             <div id="perr" class="errbox hidden"></div>
             <div id="pflash" class="flash hidden"></div>
-            <div class="controls" id="controls">
+            ${isDoc ? `
+            <div class="docbar" id="docbar">
+              <button class="cbtn" id="doc-open" title="Open the document in a new tab">${icoSvg("external")}</button>
+              <div class="docbar-prog"><i id="doc-prog-fill" style="width:0%"></i></div>
+              <span class="docbar-info" id="doc-pct">${lec.link_type === "PDF" ? "PDF lecture" : "0% read"}</span>
+              <button class="btn sm" id="doc-done" title="Mark this lecture as completed">${icoSvg("check")} Mark completed</button>
+            </div>` : ""}
+            <div class="controls${isDoc ? " hidden" : ""}" id="controls">
               <div class="seekrow">
                 <div class="seekwrap"><div class="bufbar" id="bufbar"></div>
                   <input type="range" class="seek" id="seek" min="0" max="1000" value="0" aria-label="Seek">
@@ -1604,7 +1630,7 @@ async function viewWatch(id) {
                 <button class="cbtn cbtn-txt" id="btn-speed" title="Playback speed">1×</button>
                 <button class="cbtn cbtn-txt hidden" id="btn-quality" title="Video quality">Auto</button>
                 <button class="cbtn" id="btn-note" title="Add note at timestamp (N)">${icoSvg("pen")}</button>
-                ${isYT ? "" : `<button class="cbtn" id="btn-shot" title="Screenshot PNG">${icoSvg("camera")}</button><button class="cbtn" id="btn-pip" title="Picture-in-picture (P)">${icoSvg("pip")}</button>`}
+                ${isYT || isAudio ? "" : `<button class="cbtn" id="btn-shot" title="Screenshot PNG">${icoSvg("camera")}</button><button class="cbtn" id="btn-pip" title="Picture-in-picture (P)">${icoSvg("pip")}</button>`}
                 <button class="cbtn" id="btn-theater" title="Theatre mode (T)">${icoSvg("theater")}</button>
                 <button class="cbtn" id="btn-fs" title="Fullscreen (F)">${icoSvg("fullscreen")}</button>
               </div>
@@ -1767,24 +1793,24 @@ async function viewWatch(id) {
     const notes = store.get(NOTES, {})[lec.id] || [];
     sideBody.innerHTML = `
       <div class="note-tools">
-        <div class="input-wrap"><input id="note-input" type="text" placeholder="Note at ${fmtClock(pl.time())}… (Enter to save)" autocomplete="off"></div>
+        <div class="input-wrap"><input id="note-input" type="text" placeholder="${isDoc ? "Note for this lecture… (Enter to save)" : `Note at ${fmtClock(pl.time())}… (Enter to save)`}" autocomplete="off"></div>
         <button class="btn sm" id="note-add">${icoSvg("plus")} Add</button>
-        <button class="icon-act" id="note-bm" title="Bookmark this timestamp">${icoSvg("bookmark")}</button>
+        ${isDoc ? "" : `<button class="icon-act" id="note-bm" title="Bookmark this timestamp">${icoSvg("bookmark")}</button>`}
       </div>
       <div id="note-list">${notes.length ? notes.map((n, i) => `
-        <div class="note"><button class="t" data-note-jump="${n.t}" title="Jump to ${fmtClock(n.t)}">${fmtClock(n.t)}</button>
+        <div class="note">${isDoc ? "" : `<button class="t" data-note-jump="${n.t}" title="Jump to ${fmtClock(n.t)}">${fmtClock(n.t)}</button>`}
         <span class="txt">${n.kind === "bookmark" ? icoSvg("bookmark", "ic-xs") + " " : ""}${esc(n.text)}</span>
         <button class="del" data-note-del="${i}" title="Delete note">${icoSvg("x", "ic-xs")}</button></div>`).join("")
-        : `<div class="side-empty">${icoSvg("pen")}No notes yet. Press <kbd>N</kbd> or type above to save a note at the current timestamp.</div>`}</div>
+        : `<div class="side-empty">${icoSvg("pen")}No notes yet. Press <kbd>N</kbd> or type above to save a note${isDoc ? " for this document lecture" : " at the current timestamp"}.</div>`}</div>
       ${notes.length ? `<button class="icon-act note-export" id="note-export">${icoSvg("download")} Export notes (.md)</button>` : ""}`;
     const add = kind => {
       const inp = $("#note-input"); const txt = inp.value.trim();
       if (kind === "note" && !txt) return inp.focus();
-      const all = store.get(NOTES, {}); (all[lec.id] ||= []).push({ t: Math.floor(pl.time()), text: txt || "Bookmark", kind });
+      const all = store.get(NOTES, {}); (all[lec.id] ||= []).push({ t: isDoc ? 0 : Math.floor(pl.time()), text: txt || "Note", kind });
       store.set(NOTES, all); renderNotes(); toast(kind === "bookmark" ? "Bookmark saved" : "Note saved");
     };
     $("#note-add").onclick = () => add("note");
-    $("#note-bm").onclick = () => add("bookmark");
+    const bm = $("#note-bm"); if (bm) bm.onclick = () => add("bookmark");
     $("#note-input").onkeydown = e => { if (e.key === "Enter") add("note"); };
     $$("[data-note-jump]").forEach(el => el.onclick = () => seekTo(+el.dataset.noteJump));
     $$("[data-note-del]").forEach(el => el.onclick = () => {
@@ -2027,12 +2053,14 @@ async function viewWatch(id) {
     const r = $("#err-retry"); if (r) r.onclick = () => location.reload();
   }
   stage.addEventListener("click", e => {
+    if (isDoc) return;
     if (e.target.closest(".controls") || e.target.closest(".menu") || e.target.closest(".errbox")) return;
     if (wb && wb.isBusyDrag()) return;
     clearTimeout(clickTimer);
     clickTimer = setTimeout(() => playPause(), 190);
   });
   stage.addEventListener("dblclick", e => {
+    if (isDoc) return;
     if (e.target.closest(".controls") || e.target.closest(".menu") || (wb && wb.isBusyDrag())) return;
     if (wb && wb.active && wb.mode === "slides" && e.target.id === "vid") { clearTimeout(clickTimer); playPause(); return; }
     clearTimeout(clickTimer);
@@ -2042,7 +2070,56 @@ async function viewWatch(id) {
   });
 
   /* ---- source init ---- */
-  if (isYT) {
+  if (isDoc) {
+    /* ---- document lectures: PDF viewer + text reader ---- */
+    const fill = $("#doc-prog-fill"), pctEl = $("#doc-pct");
+    const upd = (pct, force) => {
+      const p = Math.min(100, Math.max(0, pct));
+      docPos = Math.round(p / 100 * (lec.duration_sec || 60));
+      if (fill) fill.style.width = p.toFixed(1) + "%";
+      if (pctEl) pctEl.textContent = p >= 99 ? "Finished — 100%" : Math.round(p) + "% read";
+      const d = lec.duration_sec || 60;
+      const all = store.get(PROG, {});
+      const prev = all[lec.id];
+      const done = p >= 92;
+      if (force || done || !prev || docPos > (prev.pos || 0)) {
+        all[lec.id] = progRecord(lec, done ? d : docPos, d);
+        store.set(PROG, all); updateNavCounts();
+      }
+      if (done && !pl.endedFired) { pl.endedFired = true; flash("Lecture complete ✓"); }
+    };
+    $("#doc-open").onclick = () => window.open(lec.play_url, "_blank", "noopener");
+    $("#doc-done").onclick = () => {
+      upd(100, true); markComplete(); flash("Lecture complete ✓"); aiCompleteLecture(lec);
+      const b = $("#doc-done"); b.disabled = true; b.innerHTML = `${icoSvg("check")} Completed`;
+    };
+    const done0 = resume && resume.dur && resume.pos / resume.dur >= 0.92;
+    if (done0) { if (fill) fill.style.width = "100%"; if (pctEl) pctEl.textContent = "Finished — 100%"; const b = $("#doc-done"); b.disabled = true; b.innerHTML = `${icoSvg("check")} Completed`; }
+    if (lec.link_type === "Text") {
+      (async () => {
+        const inner = $("#reader-inner");
+        try {
+          const r = await api(`/api/text?u=${encodeURIComponent(lec.play_url)}`);
+          const paras = String(r.text || "").split(/\n\s*\n/g).map(s => s.trim()).filter(Boolean);
+          inner.innerHTML = `<h1 class="reader-title">${esc(lec.title.replace(/^Lecture \d+\s*[—–-]\s*/, ""))}</h1>
+            <div class="reader-meta">${fmtNum(r.words)} words · about ${fmtNum(r.minutes)} min read · ${esc(lec.course || "")}</div>
+            ${paras.map(p => `<p class="rp">${esc(p)}</p>`).join("")}
+            <div class="reader-end">— end of lecture text —</div>`;
+        } catch (e) {
+          inner.innerHTML = `<div class="side-empty">${icoSvg("alert")}${esc(e.message)}</div>`;
+        }
+        const rd = $("#reader");
+        if (!rd) return;
+        const onScroll = () => {
+          const max = rd.scrollHeight - rd.clientHeight;
+          upd(max > 40 ? rd.scrollTop / max * 100 : 100);
+        };
+        rd.addEventListener("scroll", onScroll, { passive: true });
+        onCleanup(() => rd.removeEventListener("scroll", onScroll));
+        onScroll();
+      })();
+    }
+  } else if (isYT) {
     $("#btn-quality").classList.remove("hidden"); $("#btn-quality").textContent = "Auto";
     await loadYTApi();
     if (!window.YT?.Player) { showError("YouTube player failed to load (network?)."); }
@@ -2069,6 +2146,7 @@ async function viewWatch(id) {
     }
   } else {
     const v = vid();
+    if (!v) return;
     v.playbackRate = curRate;
     v.addEventListener("loadedmetadata", () => { if (resumePos) { v.currentTime = resumePos; toast(`Resumed at ${fmtClock(resumePos)}`); } });
     v.addEventListener("play", () => { setPlayIcon(true); poke(); });
@@ -2153,6 +2231,14 @@ async function viewWatch(id) {
   const keyH = e => {
     if (e.target.closest("input,select,textarea") && e.key !== "Escape") return;
     const k = e.key, kl = k.toLowerCase();
+    if (isDoc) {
+      if (k === "[") { e.preventDefault(); if (lec.prev_id) goWatch(lec.prev_id); }
+      else if (k === "]") { e.preventDefault(); if (lec.next_id) goWatch(lec.next_id); }
+      else if (kl === "n") { e.preventDefault(); showTab("notes"); setTimeout(() => $("#note-input")?.focus(), 80); }
+      else if (kl === "f") { e.preventDefault(); $("#btn-fs").click(); }
+      else if (kl === "t") { e.preventDefault(); $("#btn-theater").click(); }
+      return;
+    }
     if (k === " " || kl === "k") { e.preventDefault(); playPause(); }
     else if (k === "ArrowLeft" || kl === "j") { e.preventDefault(); seekTo(pl.time() - (e.shiftKey ? 30 : 10)); }
     else if (k === "ArrowRight" || (kl === "l" && !e.ctrlKey)) { e.preventDefault(); seekTo(pl.time() + (e.shiftKey ? 30 : 10)); }
@@ -2248,7 +2334,7 @@ async function viewDownloads() {
   $("#app").innerHTML = `<div class="view">
     <div class="page-head">
       <div><div class="eyebrow">Offline library</div><h1 class="page-title">Downloads</h1>
-        <p class="page-sub">Files save to <code>~/StudyHub/downloads/</code> — PW HLS → MP4 remux, YouTube → MP4 up to 1080p, Unacademy → original .webm, Apna College → MP4 (Wistia HLS).</p></div>
+        <p class="page-sub">Files save to <code>~/StudyHub/downloads/</code> — HLS → MP4 remux, YouTube → MP4 up to 1080p, MP4/WebM → direct copy, audio lectures → original file, PDF &amp; text lectures → the document itself.</p></div>
       <button class="icon-act" id="open-folder">${icoSvg("folder")} Open downloads folder</button>
     </div>
     <div class="dl-note">${icoSvg("info")}<div>Up to 2 downloads run in parallel. Use <b>Save file</b> once a job finishes to copy it from the local server to your device. Failed jobs keep their error below — retry from any lecture.</div></div>
@@ -2300,7 +2386,7 @@ function parseHash() {
   const seg = path.split("/").filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch { return s; } });
   return { seg, params };
 }
-const CRUMBS = { home: "Home", browse: "Browse courses", search: "Search lectures", favourites: "Favourites", continue: "Continue learning", downloads: "Downloads", course: "Course", watch: "Watch", notes: "AI Notes", note: "Notebook", merged: "Combined notebook", "ai-settings": "AI Settings" };
+const CRUMBS = { home: "Home", browse: "Browse courses", search: "Search lectures", favourites: "Favourites", continue: "Continue learning", downloads: "Downloads", course: "Course", watch: "Watch", notes: "AI Notes", note: "Notebook", merged: "Combined notebook", study: "Study Suite", "ai-settings": "AI Settings" };
 async function render() {
   runCleanups();
   onBrowseStateChange = null; browsePageGo = null;
@@ -2323,6 +2409,7 @@ async function render() {
     else if (view === "notes") await viewNotes(params);
     else if (view === "note") await viewNote(seg[1] || "");
     else if (view === "merged") await viewMerged(seg[1] || "");
+    else if (view === "study") await viewStudy(params);
     else if (view === "ai-settings") await viewAISettings();
     else { location.hash = "#/"; return; }
     if (view === "course" && courseSt.meta && crumb) crumb.textContent = courseSt.meta.course || "Course";
@@ -2343,6 +2430,7 @@ document.addEventListener("click", async e => {
   const act = el.dataset.act;
   try {
     if (act === "open-shortcuts") openShortcuts();
+    else if (act === "toggle-theme") toggleTheme();
     else if (act === "watch") goWatch(+el.dataset.id);
     else if (act === "dl") { e.stopPropagation(); downloadLecture(+el.dataset.id); }
     else if (act === "fav-lec") { e.stopPropagation(); await toggleFavLecture(+el.dataset.id); }
@@ -2384,6 +2472,207 @@ document.addEventListener("click", async e => {
   } catch (err) { toast(esc(err.message), true); }
 });
 
+/* ------------------------------------------------------------- theme + activity + insights + command palette (v7) */
+const ACT = "sh_activity", THEME_KEY = "sh_theme", CMDK_RECENT = "sh_cmdk_recent";
+const dayKey = (ts = Date.now()) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+function trackWatch(sec) {
+  sec = Math.max(0, Math.min(90, +sec || 0));
+  if (sec < 1) return;
+  const a = store.get(ACT, {});
+  const k = dayKey();
+  a[k] = Math.round(((a[k] || 0) + sec / 60) * 10) / 10;
+  const keys = Object.keys(a).sort();
+  while (keys.length > 90) delete a[keys.shift()];
+  store.set(ACT, a);
+}
+
+function insightsData() {
+  const act = store.get(ACT, {});
+  const today = dayKey(), yesterday = dayKey(Date.now() - 864e5);
+  let streak = 0;
+  for (let i = 0; i < 366; i++) {
+    const k = dayKey(Date.now() - i * 864e5);
+    if ((act[k] || 0) >= 0.5) streak++;
+    else if (i === 0 && (act[yesterday] || 0) >= 0.5) continue; // today not started yet — streak may continue from yesterday
+    else if (i === 0) { if (!(act[today] >= 0.5) && (act[yesterday] || 0) >= 0.5) continue; break; }
+    else break;
+  }
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(Date.now() - (6 - i) * 864e5);
+    return { key: dayKey(d.getTime()), lbl: "SMTWTFS"[d.getDay()], min: act[dayKey(d.getTime())] || 0 };
+  });
+  const weekMin = Math.round(week.reduce((s, d) => s + d.min, 0));
+  const done = Object.values(store.get(PROG, {})).filter(p => p.dur && p.pos / p.dur >= 0.92).length;
+  return { streak, week, weekMin, done, todayMin: Math.round((act[today] || 0)) };
+}
+
+function insightsHtml() {
+  const d = insightsData();
+  const maxMin = Math.max(10, ...d.week.map(x => x.min));
+  return `<div class="insights">
+    <div class="insight flame"><div class="insight-top">${icoSvg("flame", "ic-xs")} Study streak</div><b>${d.streak} day${d.streak === 1 ? "" : "s"}</b><small>${d.streak > 0 ? "Keep it alive today" : "Watch a lecture to start one"}</small></div>
+    <div class="insight clock"><div class="insight-top">${icoSvg("clock", "ic-xs")} This week</div><b>${d.weekMin >= 60 ? `${Math.floor(d.weekMin / 60)}h ${d.weekMin % 60}m` : `${d.weekMin} min`}</b><small>${d.todayMin} min today</small></div>
+    <div class="insight check"><div class="insight-top">${icoSvg("check-circle", "ic-xs")} Completed</div><b>${fmtNum(d.done)}</b><small>lectures finished</small></div>
+    <div class="insight chart"><div class="insight-top">${icoSvg("activity", "ic-xs")} Last 7 days</div>
+      <div class="insight-week">${d.week.map((x, i) => `<i style="height:${Math.max(6, Math.round(x.min / maxMin * 100))}%" class="${i === 6 ? "today" : ""}" title="${x.lbl} · ${Math.round(x.min)} min"></i>`).join("")}</div>
+      <div class="insight-week-lbl">${d.week.map(x => `<span>${x.lbl}</span>`).join("")}</div>
+    </div>
+  </div>`;
+}
+
+/* ---- theme ---- */
+function currentTheme() { return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"; }
+function refreshThemeUi() {
+  const btn = $("#theme-btn");
+  if (btn) btn.innerHTML = icoSvg(currentTheme() === "light" ? "moon" : "sun");
+  const mc = document.querySelector('meta[name="theme-color"]');
+  if (mc) mc.setAttribute("content", currentTheme() === "light" ? "#f3f5fb" : "#070a11");
+}
+function setTheme(t, persist = true) {
+  if (t === "system") t = matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  const root = document.documentElement;
+  root.classList.add("theme-anim");
+  if (t === "light") root.setAttribute("data-theme", "light"); else root.removeAttribute("data-theme");
+  setTimeout(() => root.classList.remove("theme-anim"), 400);
+  if (persist) localStorage.setItem(THEME_KEY, t);
+  refreshThemeUi();
+}
+function toggleTheme() {
+  const next = currentTheme() === "light" ? "dark" : "light";
+  setTheme(next);
+  toast(next === "light" ? "Light theme on" : "Dark theme on");
+}
+
+/* ---- command palette (Ctrl+K) ---- */
+let cmdk = null;
+function cmdkNavItems() {
+  return [
+    { ico: "home", t: "Home", s: "Dashboard · continue watching", run: () => location.hash = "#/" },
+    { ico: "compass", t: "Browse courses", s: "Filter by platform, goal, teacher", run: () => location.hash = "#/browse" },
+    { ico: "search", t: "Search lectures", s: "Full-text search across the library", run: () => location.hash = "#/search" },
+    { ico: "play", t: "Continue learning", s: "Lectures in progress", run: () => location.hash = "#/continue" },
+    { ico: "star", t: "Favourites", s: "Your starred lectures & courses", run: () => location.hash = "#/favourites" },
+    { ico: "download", t: "Downloads", s: "Offline lecture downloads", run: () => location.hash = "#/downloads" },
+    { ico: "bookOpen", t: "AI Notes", s: "Handwritten notebooks library", run: () => location.hash = "#/notes" },
+    { ico: "gear", t: "AI Settings", s: "Providers, panel, evidence mode", run: () => location.hash = "#/ai-settings" },
+  ];
+}
+function cmdkActionItems() {
+  return [
+    { ico: currentTheme() === "light" ? "moon" : "sun", t: `Switch to ${currentTheme() === "light" ? "dark" : "light"} theme`, s: "Ctrl+J", run: toggleTheme },
+    { ico: "keyboard", t: "Keyboard shortcuts", s: "?", run: () => openShortcuts() },
+  ];
+}
+function cmdkOpen(prefill = "") {
+  if (cmdk) { const q = $("#cmdk-q"); if (q) { q.focus(); q.select(); } return; }
+  const ov = document.createElement("div");
+  ov.className = "cmdk";
+  ov.innerHTML = `<div class="cmdk-card" role="dialog" aria-label="Command palette">
+    <div class="cmdk-input-row">${icoSvg("search")}<input id="cmdk-q" placeholder="Search lectures, courses, jump anywhere…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <div class="cmdk-body" id="cmdk-body"></div>
+    <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span style="margin-left:auto">${icoSvg("sparkles", "ic-xs")} StudyHub palette</span></div>
+  </div>`;
+  document.body.appendChild(ov);
+  const q = ov.querySelector("#cmdk-q"), body = ov.querySelector("#cmdk-body");
+  cmdk = { ov, q, body, items: [], sel: 0, searchTimer: null, recent: store.get(CMDK_RECENT, []) };
+
+  const paint = (groups) => {
+    cmdk.items = [];
+    const html = [];
+    for (const [label, entries] of groups) {
+      if (!entries.length) continue;
+      html.push(`<div class="cmdk-group">${label}</div>`);
+      for (const it of entries) {
+        const idx = cmdk.items.length;
+        cmdk.items.push(it);
+        html.push(`<div class="cmdk-item ${idx === 0 ? "sel" : ""}" data-i="${idx}">
+          <span class="cmdk-ico">${icoSvg(it.ico || "play")}</span>
+          <span class="cmdk-txt"><span class="cmdk-t">${esc(it.t)}</span>${it.s ? `<span class="cmdk-s">${esc(it.s)}</span>` : ""}</span>
+          <span class="cmdk-go">${icoSvg("arrow-right", "ic-sm")}</span></div>`);
+      }
+    }
+    body.innerHTML = html.join("") || `<div class="cmdk-empty">No matches — try a lecture title or teacher name.</div>`;
+    body.querySelectorAll(".cmdk-item").forEach(el => {
+      el.onclick = () => cmdkRun(+el.dataset.i);
+      el.onmousemove = () => { if (cmdk.sel !== +el.dataset.i) { cmdk.sel = +el.dataset.i; cmdkPaintSel(); } };
+    });
+    cmdk.sel = 0;
+  };
+  const cmdkPaintSel = () => {
+    body.querySelectorAll(".cmdk-item").forEach(el => el.classList.toggle("sel", +el.dataset.i === cmdk.sel));
+    body.querySelector(".cmdk-item.sel")?.scrollIntoView({ block: "nearest" });
+  };
+  const defaultGroups = () => {
+    const recents = cmdk.recent.slice(0, 4).map(qq => ({ ico: "history", t: qq, s: "recent search", run: () => { location.hash = `#/search?q=${encodeURIComponent(qq)}`; } }));
+    return [["Quick actions", cmdkActionItems()], ...(recents.length ? [["Recent", recents]] : []), ["Go to", cmdkNavItems()]];
+  };
+  cmdk.defaultGroups = defaultGroups;
+  cmdk.paintGroups = paint;
+  paint(defaultGroups());
+
+  const runSearch = debounce(async (v) => {
+    if (!cmdk || $("#cmdk-q")?.value.trim() !== v) return;
+    try {
+      const r = await api(`/api/search?q=${encodeURIComponent(v)}&per=6`);
+      const lecs = (r.items || []).map(l => ({
+        ico: l.platform === "pw" ? "atom" : l.platform === "una" ? "sigma" : "cpu",
+        t: l.title, s: `${PLAT_NAMES[l.platform] || ""} · ${l.course || ""}${l.teacher ? " · " + l.teacher : ""} · ${fmtDur(l.duration_sec)}`,
+        run: () => { location.hash = `#/watch/${l.id}`; }
+      }));
+      if (cmdk?.q.value.trim() !== v) return;
+      const first = [{ ico: "search", t: `Search for “${trunc(v, 34)}”`, s: "full-text library search", run: () => { cmdkSaveRecent(v); location.hash = `#/search?q=${encodeURIComponent(v)}`; } }];
+      paint([["Lectures", lecs.length ? first.concat(lecs) : first], ["Go to", cmdkNavItems()]]);
+    } catch { /* keep default groups */ }
+  }, 260);
+  cmdk.runSearch = runSearch;
+
+  q.value = prefill;
+  q.addEventListener("input", () => {
+    const v = q.value.trim();
+    if (!v) { paint(defaultGroups()); return; }
+    paint([["Search", [{ ico: "search", t: `Search for “${trunc(v, 34)}”`, s: "full-text library search", run: () => { cmdkSaveRecent(v); location.hash = `#/search?q=${encodeURIComponent(v)}`; } }]]]);
+    runSearch(v);
+  });
+  const cmdkSaveRecent = (v) => {
+    cmdk.recent = [v, ...cmdk.recent.filter(x => x !== v)].slice(0, 6);
+    store.set(CMDK_RECENT, cmdk.recent);
+  };
+  cmdk.saveRecent = cmdkSaveRecent;
+
+  const cmdkRun = (i) => {
+    const it = cmdk.items[i];
+    if (!it) return;
+    const v = q.value.trim();
+    if (v) cmdkSaveRecent(v);
+    cmdkClose();
+    try { it.run(); } catch (e) { toast(esc(e.message), true); }
+  };
+  cmdk.run = cmdkRun;
+
+  ov.addEventListener("mousedown", e => { if (e.target === ov) cmdkClose(); });
+  q.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); cmdk.sel = (cmdk.sel + 1) % Math.max(1, cmdk.items.length); cmdkPaintSel(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); cmdk.sel = (cmdk.sel - 1 + cmdk.items.length) % Math.max(1, cmdk.items.length); cmdkPaintSel(); }
+    else if (e.key === "Enter") { e.preventDefault(); cmdkRun(cmdk.sel); }
+    else if (e.key === "Escape") { e.preventDefault(); cmdkClose(); }
+  });
+  body.addEventListener("click", e => { const el = e.target.closest(".cmdk-item"); if (el) cmdkRun(+el.dataset.i); });
+  setTimeout(() => q.focus(), 30);
+}
+function cmdkClose() {
+  if (!cmdk) return;
+  cmdk.ov.remove();
+  cmdk = null;
+}
+
+/* ---- PWA ---- */
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
 /* ------------------------------------------------------------- chrome / boot */
 function openShortcuts() { $("#shortcuts-modal")?.classList.remove("hidden"); }
 function closeShortcuts() { $("#shortcuts-modal")?.classList.add("hidden"); }
@@ -2402,8 +2691,11 @@ document.addEventListener("keydown", e => {
   const typing = e.target.closest?.("input,select,textarea");
   if (e.key === "/" && !typing) { e.preventDefault(); const g = $("#global-q"); if (g) { g.focus(); g.select?.(); } }
   else if (e.key === "?" && !typing) { const m = $("#shortcuts-modal"); m?.classList.toggle("hidden"); }
-  else if (e.key === "Escape") { closeShortcuts(); closeSidebar(); }
+  else if (e.key === "Escape") { closeShortcuts(); closeSidebar(); cmdkClose(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); cmdk ? cmdkClose() : cmdkOpen(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key === "j" || e.key === "J")) { e.preventDefault(); toggleTheme(); }
 });
+$("#cmdk-btn")?.addEventListener("click", () => cmdkOpen());
 
 async function healthCheck() {
   try {
@@ -2415,5 +2707,6 @@ async function healthCheck() {
   } catch {}
 }
 hydrateIcons();
+refreshThemeUi();
 healthCheck(); pollBadge(); updateNavCounts(); render();
 setInterval(healthCheck, 30000);

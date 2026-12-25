@@ -231,6 +231,7 @@ function aiNoteCard(n) {
       <div class="ai-card-panel">${aiPanelChips(n.panel)}${aiVerdictPill(n.panel)}</div>
       <div class="ai-card-actions">
         <a class="btn sm" href="#/note/${esc(n.id)}">${icoSvg("bookOpen")} Open</a>
+        <a class="btn ghost sm" href="#/study?note=${esc(n.id)}&mode=deck">${icoSvg("cards")} Study</a>
         <a class="icon-act" href="${esc(n.download_url)}" title="Download handwritten PDF">${icoSvg("download")} PDF</a>
         <button class="icobtn" data-ai-act="regen" data-lecture="${n.lecture_id}" title="Regenerate with the AI panel">${icoSvg("refresh")}</button>
         <button class="icobtn danger" data-ai-act="del" data-id="${esc(n.id)}" title="Delete note">${icoSvg("trash")}</button>
@@ -579,6 +580,7 @@ function aiAssetList(assets) {
 function aiEvidenceRow(ev) {
   if (!ev) return "";
   const parts = [];
+  if (ev.mode === "stream") parts.push(`<span class="ai-ev mode-online">${icoSvg("zap", "ic-xs")} created online — no video download</span>`);
   if (ev.transcript_segments) parts.push(`${fmtNum(ev.transcript_segments)} transcript segments`);
   if (ev.transcript_chars) parts.push(`${fmtNum(ev.transcript_chars)} chars`);
   if (ev.transcript_model) parts.push(`Whisper ${esc(ev.transcript_model)}`);
@@ -620,6 +622,10 @@ async function viewNote(noteId) {
       </div>
       <div class="ai-note-actions">
         <a class="btn" href="${esc(n.download_url)}">${icoSvg("download")} Download PDF</a>
+        <a class="btn ghost sm" href="#/study?note=${esc(n.id)}&mode=deck" title="Flashcards with spaced repetition">${icoSvg("cards")} Flashcards</a>
+        <a class="btn ghost sm" href="#/study?note=${esc(n.id)}&mode=quiz" title="Practice quiz from this note">${icoSvg("target")} Quiz</a>
+        <a class="btn ghost sm" href="#/study?note=${esc(n.id)}&mode=ask" title="Chat with this notebook">${icoSvg("chat")} Ask</a>
+        <a class="icon-act" href="#/study?note=${esc(n.id)}&mode=edit" title="Edit this notebook">${icoSvg("pen")} Edit</a>
         <a class="icon-act" href="${esc(n.pdf_url)}" target="_blank" rel="noopener">${icoSvg("external")} Open PDF</a>
         <a class="icon-act" href="${esc(n.watch_url || ("#/watch/" + n.lecture_id))}">${icoSvg("play")} Watch lecture</a>
         <button class="icon-act" data-ai-act="regen" data-lecture="${n.lecture_id}">${icoSvg("refresh")} Regenerate</button>
@@ -787,6 +793,7 @@ async function viewAISettings() {
 
   const provCard = p => {
     const isCodex = p.type === "codex";
+    const isCli = p.type === "zaicli";
     const ok = p.available, conn = p.connected;
     return `<div class="ai-prov ${ok ? "ok" : conn ? "warn" : ""}" data-prov="${esc(p.id)}">
       <div class="ai-prov-head">
@@ -811,6 +818,10 @@ async function viewAISettings() {
             <button class="icon-act sm" data-ai-act="prov-test" data-prov="${esc(p.id)}">${icoSvg("zap", "ic-xs")} Test</button>
           </div>
           <div class="ai-codex-log hidden" data-codex-log></div>
+        </div>` : isCli ? `
+        <div class="ai-prov-actions">
+          <button class="icon-act sm" data-ai-act="prov-test" data-prov="${esc(p.id)}">${icoSvg("zap", "ic-xs")} Test connection</button>
+          <span class="ai-prov-result mut small" data-prov-result="${esc(p.id)}"></span>
         </div>` : `
         <div class="ai-prov-fields">
           <label class="ai-field"><span>Model</span><input data-prov-field="model" value="${esc(p.model || "")}" placeholder="model name" spellcheck="false"></label>
@@ -866,6 +877,10 @@ async function viewAISettings() {
         <label class="ai-gen-item"><span class="ai-gen-label">Read lecture frames as evidence (the AI studies what was on screen — frames are never printed in the notes)</span><input type="checkbox" data-gen="include_frames" ${settings.include_frames ? "checked" : ""}><span class="tk"></span></label>
         <label class="ai-gen-item"><span class="ai-gen-label">Include illustrations in notes (AI-drawn figures, or watermark-free web images)</span><input type="checkbox" data-gen="include_images" ${settings.include_images ? "checked" : ""}><span class="tk"></span></label>
         <label class="ai-gen-item"><span class="ai-gen-label">Draw illustrations with AI when a provider supports it (falls back to watermark-free web images)</span><input type="checkbox" data-gen="ai_images" ${settings.ai_images ? "checked" : ""}><span class="tk"></span></label>
+        <label class="ai-field ai-field-wide"><span>Evidence source</span><select data-gen="evidence_mode" class="ai-sel>
+          <option value="stream" ${(settings.evidence_mode ?? "stream") !== "download" ? "selected" : ""}>Online streaming — audio + frames read straight from the stream, video is never downloaded</option>
+          <option value="download" ${settings.evidence_mode === "download" ? "selected" : ""}>Full download — download the whole lecture video first (legacy)</option>
+        </select><em class="mut small" style="font-style:normal">Online mode captures only the voice track (~10 MB per hour) and grabs frames one by one, so notebooks are created without downloading the video.</em></label>
         <label class="ai-field"><span>Notes language</span><select data-gen="language" class="ai-sel">${AI_LANG_OPTIONS.map(l => `<option ${settings.language === l ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
         <label class="ai-field"><span>Page &amp; pen style</span><select data-gen="ink_style" class="ai-sel">${Object.entries(AI_THEME_NAMES).map(([k, v]) => `<option value="${k}" ${settings.ink_style === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>
         <label class="ai-field"><span>Transcription model</span><select data-gen="whisper_model" class="ai-sel">${AI_WHISPER_OPTIONS.map(([k, v]) => `<option value="${k}" ${settings.whisper_model === k ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>

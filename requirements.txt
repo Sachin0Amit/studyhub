@@ -1,0 +1,23 @@
+# StudyHub — Python dependencies
+#
+# The server, library API and web player are Python-STDLIB only (python3 server.py).
+# These packages are needed only for the AI Notes pipeline.
+
+requests>=2.28          # AI provider HTTP APIs (OpenAI/Anthropic/Gemini/Z.AI/OpenRouter/...)
+
+faster-whisper>=1.0     # lecture transcription (Whisper)
+                        # NOTE: if you hit "open() got an unexpected keyword argument
+                        # 'metadata_errors'", your PyAV build mismatches faster-whisper —
+                        # StudyHub detects this and falls back to an ffmpeg decode
+                        # automatically, so notes still work.
+
+Pillow>=9.0             # frame stats, contact sheets, PDF page renders
+
+playwright>=1.40        # handwritten notebook PDF rendering
+                        # after install, run:  playwright install chromium
+
+# ---- system tools used by the pipeline (install with your package manager) ----
+#   ffmpeg + ffprobe     audio-only stream capture, frame grabs, HLS remux  (apt install ffmpeg)
+#   tesseract-ocr        on-screen text OCR of sampled frames                (apt install tesseract-ocr)
+#   poppler-utils        pdftotext / pdfinfo / pdftoppm for PDF lectures     (apt install poppler-utils)
+#   yt-dlp               YouTube playback + audio-only evidence              (pip install yt-dlp)

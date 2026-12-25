@@ -21,7 +21,19 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 LIB_DB = os.path.join(BASE, "library.sqlite")
 AI_DIR = os.path.join(BASE, "ai_notes")
 MERGED_DIR = os.path.join(AI_DIR, "merged")
-DB_PATH = os.path.join(BASE, "ai_notes.sqlite")
+AI_DB_SRC = os.path.join(BASE, "ai_notes.sqlite")
+# v2.2 cloud support: writable data dir (copy-on-first-run) when deployed
+_SD = os.environ.get("STUDYHUB_DATA_DIR")
+if _SD:
+    try:
+        os.makedirs(_SD, exist_ok=True)
+        if not os.path.isfile(os.path.join(_SD, "ai_notes.sqlite")) and os.path.isfile(AI_DB_SRC):
+            shutil.copy2(AI_DB_SRC, os.path.join(_SD, "ai_notes.sqlite"))
+        DB_PATH = os.path.join(_SD, "ai_notes.sqlite")
+    except Exception:
+        DB_PATH = AI_DB_SRC
+else:
+    DB_PATH = AI_DB_SRC
 AI_CACHE = os.path.join(BASE, "cache", "ai")
 JOBS_CACHE = os.path.join(AI_CACHE, "jobs")
 for _d in (AI_DIR, MERGED_DIR, JOBS_CACHE, ev.EVIDENCE_CACHE, ev.IMAGE_CACHE):
@@ -32,10 +44,10 @@ PLAT_NAMES = {"pw": "Physics Wallah", "una": "Unacademy", "apna": "Apna College"
 TERMINAL = ("done", "error", "cancelled")
 
 STEP_LABELS = {
-    # note generation
-    "download": "Get the lecture video",
-    "audio": "Extract the audio track",
-    "transcribe": "Transcribe the lecture (Whisper)",
+    # note generation (labels are type-neutral; the per-step detail line says what happened)
+    "download": "Get the lecture material",
+    "audio": "Prepare the transcript input",
+    "transcribe": "Turn the lecture into text",
     "frames": "Sample lecture frames",
     "ocr": "Read slides, board & code",
     "analyst": "Analyst AI studies the lecture",
@@ -559,66 +571,169 @@ def _frames_cache_ok(frames_dir, max_frames):
 
 
 def _build_evidence(lec, meta, settings, ctx, workdir, user_notes=None):
-    model = settings.get("whisper_model") or "base"
     include_frames = bool(settings.get("include_frames", True))
     max_frames = int(settings.get("max_frames") or 36)
+    is_doc = (lec.get("link_type") or "") in ev.DOC_TYPES
+    needs_frames = include_frames and (lec.get("link_type") == "PDF" or not is_doc)
+    model = "document" if is_doc else (settings.get("whisper_model") or "base")
+    mode = (settings.get("evidence_mode") or "stream").lower()
     cache_dir = os.path.join(ev.EVIDENCE_CACHE, _cache_key(lec))
     frames_dir = os.path.join(cache_dir, "frames")
     os.makedirs(frames_dir, exist_ok=True)
     tr = _load_cached_transcript(cache_dir, model)
-    cached_frames = _frames_cache_ok(frames_dir, max_frames) if include_frames else []
-    video = ""
-    if tr and (not include_frames or cached_frames):
+    cached_frames = _frames_cache_ok(frames_dir, max_frames) if needs_frames else []
+    if tr and (not needs_frames or cached_frames):
         ctx.mark_step("download", "done", "Reused cached lecture evidence")
-        ctx.mark_step("audio", "done", "Reused cached audio transcript")
-        ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} segments (cached)")
-        if include_frames and cached_frames:
-            ctx.mark_step("frames", "done", f"{len(cached_frames)} frames (cached)")
-            ctx.mark_step("ocr", "done", "OCR (cached)")
-        elif not include_frames:
-            ctx.mark_step("frames", "done", "Skipped (frames disabled in settings)")
-            ctx.mark_step("ocr", "done", "Skipped")
-        ctx.set_stage("analyst", 54, "Evidence ready (cached)")
-    else:
-        video = ev.download_video(lec, workdir, ctx=ctx)
-        ctx.mark_step("download", "done", f"Downloaded {os.path.getsize(video) / 1e6:.1f} MB")
-        dur = float(lec.get("duration_sec") or 0) or ev._ffprobe_duration(video) or 0.0
-        if not tr:
-            ctx.set_stage("audio", 26, "Extracting audio track…")
-            wav = ev.extract_audio(video, workdir, ctx=ctx)
-            ctx.mark_step("audio", "done", "Audio extracted (mono 16 kHz)")
-            tr = ev.transcribe(wav, cache_dir, model, ctx=ctx)
-            try: os.remove(wav)
-            except OSError: pass
-            ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} segments · {len(tr['text'])} chars")
+        if is_doc:
+            ctx.mark_step("audio", "done", "No audio — this lecture is a document")
+            ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} text chunks (cached)")
         else:
             ctx.mark_step("audio", "done", "Reused cached audio transcript")
             ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} segments (cached)")
-        if include_frames:
+        if needs_frames:
             if cached_frames:
                 ctx.mark_step("frames", "done", f"{len(cached_frames)} frames (cached)")
                 ctx.mark_step("ocr", "done", "OCR (cached)")
-            else:
-                fr = ev.extract_frames(video, dur, frames_dir, max_frames, cache_dir, ctx)
-                ctx.mark_step("frames", "done", f"{len(fr)} frames sampled")
-                ctx.mark_step("ocr", "done", f"{sum(1 for f in fr if f.get('ocr'))} frames with readable text")
+            elif not include_frames:
+                ctx.mark_step("frames", "done", "Skipped (frames disabled in settings)")
+                ctx.mark_step("ocr", "done", "Skipped")
         else:
-            ctx.mark_step("frames", "done", "Skipped (frames disabled in settings)")
+            ctx.mark_step("frames", "done", "No frames needed for this lecture type")
             ctx.mark_step("ocr", "done", "Skipped")
-        try: os.remove(video)
-        except OSError: pass
-    if include_frames and not cached_frames:
-        cached_frames = _frames_cache_ok(frames_dir, max_frames) or []
-    frames = cached_frames if include_frames else []
-    sheets = []
-    if include_frames and frames:
+        ctx.set_stage("analyst", 54, "Evidence ready (cached)")
+        evid = {"transcript": tr, "frames": cached_frames if needs_frames else [], "frames_dir": frames_dir,
+                "sheets": [], "user_notes": user_notes or [], "workdir": workdir, "lecture": lec,
+                "mode": "cached"}
+        return _finish_sheets(evid, needs_frames, frames_dir, ctx)
+    dur = float(lec.get("duration_sec") or 0)
+    # ---- DOCUMENT LECTURES (PDF / Text): the document IS the lecture — no audio,
+    # no video, the text layer plus rendered pages are the evidence.
+    if is_doc:
         try:
-            sheets = ev.build_contact_sheets(frames, frames_dir, max_sheets=2, per_sheet=9, ctx=None)
+            doc = ev.fetch_document(lec, workdir, ctx=ctx)
+        except InterruptedError:
+            raise
+        except Exception as e:
+            ctx.mark_step("download", "error", f"Document fetch failed ({str(e)[:110]})")
+            raise
+        ctx.mark_step("download", "done", doc["label"])
+        ctx.mark_step("audio", "done", "No audio track — this lecture is a document")
+        if not tr:
+            tr = ev.doc_transcript(doc)
+            os.makedirs(cache_dir, exist_ok=True)
+            with open(os.path.join(cache_dir, "transcript.json.tmp"), "w", encoding="utf-8") as f:
+                json.dump(tr, f, ensure_ascii=False)
+            os.replace(os.path.join(cache_dir, "transcript.json.tmp"), os.path.join(cache_dir, "transcript.json"))
+        ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} text chunks · {len(tr['text'])} chars extracted")
+        frames = []
+        if lec.get("link_type") == "PDF" and include_frames:
+            if cached_frames:
+                frames = cached_frames
+                ctx.mark_step("frames", "done", f"{len(frames)} pages (cached)")
+                ctx.mark_step("ocr", "done", "PDF text layer already extracted")
+            else:
+                try:
+                    frames = ev.doc_frames(doc["path"], frames_dir, min(max_frames, 24), cache_dir, ctx)
+                    ctx.mark_step("frames", "done", f"{len(frames)} pages rendered for the AI panel")
+                    ctx.mark_step("ocr", "done", "PDF text layer already extracted (no OCR needed)")
+                except InterruptedError:
+                    raise
+                except Exception as e:
+                    ctx.mark_step("frames", "error", f"Page rendering unavailable ({str(e)[:90]}) — notes continue from the text")
+                    ctx.mark_step("ocr", "error", "Skipped")
+        else:
+            ctx.mark_step("frames", "done", "No frames needed for this lecture type")
+            ctx.mark_step("ocr", "done", "Skipped")
+        evid = {"transcript": tr, "frames": frames, "frames_dir": frames_dir, "sheets": [],
+                "user_notes": user_notes or [], "workdir": workdir, "lecture": lec, "mode": "document",
+                "doc_label": doc["label"]}
+        return _finish_sheets(evid, include_frames and lec.get("link_type") == "PDF", frames_dir, ctx)
+    # ---- ONLINE MODE (default): audio only from the stream, frames grabbed one by one.
+    # The lecture video is NEVER downloaded to disk.
+    if mode != "download":
+        audio_path, audio_note = None, ""
+        try:
+            audio_path, audio_note = ev.stream_audio(lec, workdir, ctx=ctx)
+            ctx.mark_step("download", "done", audio_note)
+        except InterruptedError:
+            raise
+        except Exception as e:
+            ctx.mark_step("download", "error", f"Online audio streaming unavailable ({str(e)[:90]}) — falling back to full download")
+            audio_path = None
+        if audio_path:
+            ctx.mark_step("audio", "done", "Ready — 16 kHz mono voice track")
+            tr = ev.transcribe(audio_path, cache_dir, model, ctx=ctx)
+            try: os.remove(audio_path)
+            except OSError: pass
+            ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} segments · {len(tr['text'])} chars")
+            frames = []
+            if include_frames:
+                if cached_frames:
+                    ctx.mark_step("frames", "done", f"{len(cached_frames)} frames (cached)")
+                    ctx.mark_step("ocr", "done", "OCR (cached)")
+                    frames = cached_frames
+                elif lec.get("link_type") in ("HLS", "WebM", "MP4"):
+                    try:
+                        frames = ev.extract_frames(lec.get("play_url"), dur or tr.get("duration") or 0, frames_dir,
+                                                    max_frames, cache_dir, ctx, is_url=True)
+                        ctx.mark_step("frames", "done", f"{len(frames)} frames fetched from the stream")
+                        ctx.mark_step("ocr", "done", f"{sum(1 for f in frames if f.get('ocr'))} frames with readable text")
+                    except InterruptedError:
+                        raise
+                    except Exception as e:
+                        ctx.mark_step("frames", "error", f"Stream frames unavailable ({str(e)[:90]}) — notes continue from audio")
+                        ctx.mark_step("ocr", "error", "Skipped")
+                else:
+                    ctx.mark_step("frames", "error", "Frames not streamable for this lecture type — notes continue from audio")
+                    ctx.mark_step("ocr", "error", "Skipped")
+            else:
+                ctx.mark_step("frames", "done", "Skipped (frames disabled in settings)")
+                ctx.mark_step("ocr", "done", "Skipped")
+            evid = {"transcript": tr, "frames": frames, "frames_dir": frames_dir, "sheets": [],
+                    "user_notes": user_notes or [], "workdir": workdir, "lecture": lec, "mode": "stream"}
+            return _finish_sheets(evid, include_frames, frames_dir, ctx)
+    # ---- LEGACY DOWNLOAD MODE (or streaming failed): full video download, then extract.
+    video = ev.download_video(lec, workdir, ctx=ctx)
+    ctx.mark_step("download", "done", f"Downloaded {os.path.getsize(video) / 1e6:.1f} MB")
+    dur = dur or ev._ffprobe_duration(video) or 0.0
+    if not tr:
+        ctx.set_stage("audio", 26, "Decoding the audio track…")
+        ctx.mark_step("audio", "done", "Audio decoded straight from the video file (mono 16 kHz)")
+        tr = ev.transcribe(video, cache_dir, model, ctx=ctx)
+        ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} segments · {len(tr['text'])} chars")
+    else:
+        ctx.mark_step("audio", "done", "Reused cached audio transcript")
+        ctx.mark_step("transcribe", "done", f"{len(tr['segments'])} segments (cached)")
+    frames = []
+    if include_frames:
+        if cached_frames:
+            ctx.mark_step("frames", "done", f"{len(cached_frames)} frames (cached)")
+            ctx.mark_step("ocr", "done", "OCR (cached)")
+            frames = cached_frames
+        else:
+            fr = ev.extract_frames(video, dur, frames_dir, max_frames, cache_dir, ctx)
+            ctx.mark_step("frames", "done", f"{len(fr)} frames sampled")
+            ctx.mark_step("ocr", "done", f"{sum(1 for f in fr if f.get('ocr'))} frames with readable text")
+            frames = fr
+    else:
+        ctx.mark_step("frames", "done", "Skipped (frames disabled in settings)")
+        ctx.mark_step("ocr", "done", "Skipped")
+    try: os.remove(video)
+    except OSError: pass
+    evid = {"transcript": tr, "frames": frames, "frames_dir": frames_dir, "sheets": [],
+            "user_notes": user_notes or [], "workdir": workdir, "lecture": lec, "mode": "download"}
+    return _finish_sheets(evid, include_frames, frames_dir, ctx)
+
+
+def _finish_sheets(evid, include_frames, frames_dir, ctx):
+    sheets = []
+    if include_frames and evid.get("frames"):
+        try:
+            sheets = ev.build_contact_sheets(evid["frames"], frames_dir, max_sheets=2, per_sheet=9, ctx=None)
         except Exception as e:
             log("contact sheet failed", e)
             sheets = []
-    evid = {"transcript": tr, "frames": frames, "frames_dir": frames_dir, "sheets": sheets,
-            "user_notes": user_notes or [], "workdir": workdir, "lecture": lec}
+    evid["sheets"] = sheets
     return evid
 
 
@@ -632,6 +747,7 @@ def _evidence_summary(evidence):
         "frames": len(frames), "frames_read": sum(1 for f in frames if f.get("ocr")),
         "contact_sheets": len(evidence.get("sheets") or []),
         "user_notes": len(evidence.get("user_notes") or []),
+        "mode": evidence.get("mode") or "",
     }
 
 
